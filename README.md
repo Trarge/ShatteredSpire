@@ -41,7 +41,11 @@ ShatteredSpire/
 │  ├─ AppDelegate.*      应用入口、分辨率、首个场景
 │  ├─ Core/              GameManager / GameState（已有骨架）
 │  ├─ Scenes/            MainMenuScene（当前唯一场景）
-│  ├─ Card/ Character/ Enemy/ Relic/   （空目录，待实现）
+│  ├─ Card/              卡牌
+│  ├─ Character/         角色
+│  ├─ Enemy/             敌人
+│  ├─ Relic/             遗物
+│  ├─ Map/               地图
 ├─ Resource/             运行时资源（构建后复制到 exe 同级的 Resources/）
 ├─ proj.win32/           Win32 入口 main.cpp、图标资源（源码，须入库）
 ├─ proj.android/         Android 工程（Gradle + 复用根 CMakeLists；源码须入库）
