@@ -95,13 +95,18 @@ endif()
 
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
+     Classes/Battle/Battle.h
      Classes/Core/GameManager.h
      Classes/Core/GameState.h
+     Classes/Core/Rng.h
+     Classes/Core/RunState.h
+     Classes/Core/Seed.h
      Classes/Scenes/MainMenuScene.h
      )
 
 list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
+     Classes/Battle/Battle.cpp
      Classes/Scenes/MainMenuScene.cpp
      )
 

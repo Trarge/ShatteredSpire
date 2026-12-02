@@ -1,4 +1,5 @@
-﻿#ifndef _MAIN_MENU_SCENE_H_
+﻿// 菜单界面
+#ifndef _MAIN_MENU_SCENE_H_
 #define _MAIN_MENU_SCENE_H_
 
 #include "cocos2d.h"

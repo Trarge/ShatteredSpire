@@ -1,4 +1,5 @@
-﻿#ifndef _APP_DELEGATE_H_
+﻿// 生命周期代理
+#ifndef _APP_DELEGATE_H_
 #define _APP_DELEGATE_H_
 
 #include "cocos2d.h"
