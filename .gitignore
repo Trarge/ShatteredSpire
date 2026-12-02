@@ -1,0 +1,82 @@
+# ============================================================================
+#  ShatteredSpire — Git 忽略规则
+#  说明：cocos2d-x 引擎约 520 MB，不入库；用 tools/bootstrap-engine.py 还原。
+# ============================================================================
+
+# ---------- 构建产物 ----------
+/build/
+/out/
+/install/
+/CMakeCache.txt
+/CMakeFiles/
+/CMakeUserPresets.json
+/compile_commands.json
+*.sln.docstates
+*.suo
+*.user
+*.vcxproj.user
+*.aps
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.obj
+*.tlog
+*.idb
+*.log
+
+# ---------- cocos2d-x 引擎（可用 bootstrap-engine.py 重新获取） ----------
+/coco2d-x/
+
+# ---------- Visual Studio ----------
+.vs/
+*.VC.db
+*.VC.opendb
+*.opendb
+*.nuget.*
+
+# ---------- Android / Gradle ----------
+/proj.android/.gradle/
+/proj.android/local.properties
+/proj.android/build/
+/proj.android/app/build/
+/proj.android/app/.cxx/
+/proj.android/app/libs/
+/proj.android/app/obj/
+/proj.android/app/assets/
+/proj.android/app/src/main/assets/
+/proj.android/captures/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# ---------- IDE：保留工程级配置，忽略个人工作区 ----------
+.idea/
+*.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/c_cpp_properties.json
+.vscode/.browse.vc.db*
+.vscode/.BROWSE.VC.DB*
+
+# ---------- Python（工具脚本产生的缓存，不能入库） ----------
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# ---------- 系统 / 临时文件 ----------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+*~
+*.tmp
+*.bak
+*.orig
+*.rej

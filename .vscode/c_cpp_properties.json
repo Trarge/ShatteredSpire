@@ -1,0 +1,74 @@
+{
+    "version": 4,
+    "configurations": [
+        {
+            "name": "Win32",
+            "includePath": [
+                "${workspaceFolder}/Classes",
+                "${workspaceFolder}/coco2d-x/cocos/audio/include",
+                "${workspaceFolder}/coco2d-x",
+                "${workspaceFolder}/coco2d-x/cocos",
+                "${workspaceFolder}/coco2d-x/extensions",
+                "${workspaceFolder}/coco2d-x/cocos/platform",
+                "${workspaceFolder}/coco2d-x/cocos/base",
+                "${workspaceFolder}/coco2d-x/cocos/editor-support",
+                "${workspaceFolder}/coco2d-x/cocos/platform/win32",
+                "${workspaceFolder}/coco2d-x/external",
+                "${workspaceFolder}/coco2d-x/external/tinyxml2",
+                "${workspaceFolder}/coco2d-x/external/xxhash",
+                "${workspaceFolder}/coco2d-x/external/xxtea",
+                "${workspaceFolder}/coco2d-x/external/clipper",
+                "${workspaceFolder}/coco2d-x/external/edtaa3func",
+                "${workspaceFolder}/coco2d-x/external/ConvertUTF",
+                "${workspaceFolder}/coco2d-x/external/unzip",
+                "${workspaceFolder}/coco2d-x/external/Box2D/include",
+                "${workspaceFolder}/coco2d-x/external/chipmunk/include",
+                "${workspaceFolder}/coco2d-x/external/freetype2/include/win32/freetype2",
+                "${workspaceFolder}/coco2d-x/external/jpeg/include/win32",
+                "${workspaceFolder}/coco2d-x/external/uv/include",
+                "${workspaceFolder}/coco2d-x/external/webp/include/win32",
+                "${workspaceFolder}/coco2d-x/external/bullet/include",
+                "${workspaceFolder}/coco2d-x/external/bullet/include/bullet",
+                "${workspaceFolder}/coco2d-x/external/openssl/include/win32",
+                "${workspaceFolder}/coco2d-x/external/tiff/include/win32",
+                "${workspaceFolder}/coco2d-x/external/websockets/include/win32",
+                "${workspaceFolder}/coco2d-x/external/curl/include/win32",
+                "${workspaceFolder}/coco2d-x/external/png/include/win32",
+                "${workspaceFolder}/coco2d-x/external/sqlite3/include",
+                "${workspaceFolder}/coco2d-x/external/win32-specific/gles/include/OGLES",
+                "${workspaceFolder}/coco2d-x/external/win32-specific/icon/include",
+                "${workspaceFolder}/coco2d-x/external/win32-specific/MP3Decoder/include",
+                "${workspaceFolder}/coco2d-x/external/win32-specific/OggDecoder/include",
+                "${workspaceFolder}/coco2d-x/external/win32-specific/OpenalSoft/include",
+                "${workspaceFolder}/coco2d-x/external/glfw3/include/win32",
+                "${workspaceFolder}/coco2d-x/external/win32-specific/zlib/include"
+            ],
+            "defines": [
+                "CC_STATIC",
+                "LWS_WITH_LIBUV",
+                "NDEBUG",
+                "SP_ENGINE_VERSION=\"3.17.2\"",
+                "SP_VERSION=\"0.1.0\"",
+                "UNICODE",
+                "WIN32",
+                "_CRT_SECURE_NO_WARNINGS",
+                "_SCL_SECURE_NO_WARNINGS",
+                "_UNICODE",
+                "_WIN32",
+                "_WINDOWS"
+            ],
+            "cStandard": "c11",
+            "cppStandard": "c++14",
+            "intelliSenseMode": "windows-msvc-x86",
+            "browse": {
+                "path": [
+                    "${workspaceFolder}/Classes",
+                    "${workspaceFolder}/coco2d-x/cocos"
+                ],
+                "limitSymbolsToIncludedHeaders": true,
+                "databaseFilename": "${workspaceFolder}/.vscode/.browse.vc.db"
+            },
+            "compilerPath": "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x86/cl.exe"
+        }
+    ]
+}

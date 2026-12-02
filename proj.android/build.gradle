@@ -1,0 +1,28 @@
+// Top-level build file.
+//
+// NOTE: cocos2d-x 3.17.2's libcocos2dx module still uses the AGP 3.x DSL
+// (compileSdkVersion, no namespace), so this project pins AGP 3.1.0 +
+// Gradle 4.6 + JDK 8 to stay compatible. If you want to upgrade, you have to
+// modernise coco2d-x/cocos/platform/android/libcocos2dx/build.gradle as well.
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:3.1.0'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}

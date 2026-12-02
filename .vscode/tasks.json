@@ -1,0 +1,56 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build (Release)",
+            "detail": "调用 build.ps1，等价于 cmake --build build --config Release",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build (Debug)",
+            "type": "shell",
+            "command": "powershell",
+            "args": [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "${workspaceFolder}\\build.ps1",
+                "-Config",
+                "Debug"
+            ],
+            "group": "build",
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "run (Release)",
+            "type": "process",
+            "command": "${workspaceFolder}\\build\\bin\\ShatteredSpire\\Release\\ShatteredSpire.exe",
+            "dependsOn": "build (Release)",
+            "problemMatcher": []
+        },
+        {
+            "label": "gen intellisense",
+            "detail": "从 .vcxproj 重新生成 .vscode/c_cpp_properties.json",
+            "type": "shell",
+            "command": "python",
+            "args": [
+                "${workspaceFolder}\\tools\\gen-intellisense.py"
+            ],
+            "problemMatcher": []
+        }
+    ]
+}

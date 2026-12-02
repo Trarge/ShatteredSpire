@@ -1,0 +1,13 @@
+﻿#ifndef GAME_STATE_H
+#define GAME_STATE_H
+
+enum class GameState {
+    MENU,           // 主菜单
+    CHARACTER,      // 角色选择
+    MAP,            // 地图
+    BATTLE,         // 战斗
+    REWARD,         // 奖励
+    GAME_OVER       // 游戏结束
+};
+
+#endif
