@@ -1,5 +1,7 @@
 #include "Battle.h"
 
+#include <cstddef>
+
 Battle::Battle(RunState& runState, std::uint32_t seed)
     :   run(runState), rng(seed){}
 
@@ -19,6 +21,10 @@ void Battle::start(){
     cardPerTurn = 5;
     cardSum = handCards.size() + drawCards.size() + discardCards.size();
     phase = Phase::PLAYER;
+}
+
+void Battle::addEnemy(const Enemy& enemy) {
+    enemyList.push_back(enemy);
 }
 
 bool Battle::finished() const {
@@ -78,15 +84,18 @@ void Battle::moveCards(std::vector<CardInstance>& v1,
     std::vector<CardInstance>& v2,
     int n){
 
-    if(n < 0)  return; // n为负数或n大于被转移堆返回
+    if(n < 0)  return;
 
-    if(n == 0 || n > v1.size())  n = v1.size();
+    const std::size_t count =
+        (n == 0 || static_cast<std::size_t>(n) > v1.size())
+            ? v1.size()
+            : static_cast<std::size_t>(n);
 
-    for(int i = 0; i < n; ++i){
+    for(std::size_t i = 0; i < count; ++i){
         v2.push_back(v1[i]);
     }
-    v1.erase(v1.begin(), v1.begin() + n);
-    return;
+    v1.erase(v1.begin(),
+             v1.begin() + static_cast<std::ptrdiff_t>(count));
 }
 
 // 出牌操作，handIndex为牌在手牌堆中的序号，targetIndex为敌人的序号，-1为对自己释放(头文件设置了默认)

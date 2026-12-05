@@ -26,7 +26,7 @@ public:
     void addEnemy(const Enemy& enemy);
     void start();
     
-    bool playCard(std::size_t handIndex, int targetIndext = -1);
+    bool playCard(std::size_t handIndex, int targetIndex = -1);
     void drawToHand(int n);
     void endTurn();
     bool finished() const;
@@ -51,7 +51,7 @@ private:
 
     // 手牌堆、抽牌堆、弃牌堆、消耗牌堆
     std::vector<CardInstance> handCards, drawCards, discardCards, exhaustCards;
-    std::vector<Enemy> enemies;     // 敌人堆
+    std::vector<Enemy> enemyList;   // 敌人堆
     int maxEnergy = 0;              // 局内最大能量
     int energy = 0;                 // 当前能量
     int cardPerTurn = 0;            // 每回合抽牌数

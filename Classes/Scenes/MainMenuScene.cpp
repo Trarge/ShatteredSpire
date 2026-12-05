@@ -41,7 +41,7 @@ bool MainMenuScene::init()
     this->addChild(bg, -1);
 
     // 标题
-    auto title = Label::createWithSystemFont("SHATTERED SPIRE", "Arial", 64);
+    auto title = Label::createWithSystemFont("SHATTERED SPIRE", "BMFont", 64);
     title->setColor(Color3B(226, 196, 120));
     title->setPosition(center.x, center.y + 120);
     this->addChild(title, 1);

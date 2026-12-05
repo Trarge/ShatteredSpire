@@ -1,0 +1,52 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "win32-debug",
+      "displayName": "ShatteredSpire Win32 Debug",
+      "description": "Cocos2d-x 3.17.2 requires the Win32/x86 prebuilt dependencies.",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/out/build/win32-debug",
+      "architecture": {
+        "value": "Win32",
+        "strategy": "set"
+      },
+      "cacheVariables": {
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/win32-debug"
+      }
+    },
+    {
+      "name": "win32-release",
+      "displayName": "ShatteredSpire Win32 Release",
+      "description": "Release configuration for the Win32/x86 Cocos2d-x build.",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/out/build/win32-release",
+      "architecture": {
+        "value": "Win32",
+        "strategy": "set"
+      },
+      "cacheVariables": {
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/win32-release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "win32-debug",
+      "displayName": "Build Win32 Debug",
+      "configurePreset": "win32-debug",
+      "configuration": "Debug"
+    },
+    {
+      "name": "win32-release",
+      "displayName": "Build Win32 Release",
+      "configurePreset": "win32-release",
+      "configuration": "Release"
+    }
+  ]
+}

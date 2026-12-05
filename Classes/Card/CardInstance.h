@@ -1,10 +1,6 @@
-#ifndef CARDINSTANCE_H
-#define CARDINSTANCE_H
-
-struct CardInstance
-{
-    /* data */
+#pragma once
+#include "CardId.h"
+struct CardInstance {
+    CardId cardId = CardId::NONE;
+    bool upgraded = false;
 };
-
-
-#endif
