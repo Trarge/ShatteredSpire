@@ -1,10 +1,126 @@
-#ifndef CHARACTER_H
-#define CHARACTER_H
+﻿#ifndef SHATTERED_SPIRE_CHARACTER_H
+#define SHATTERED_SPIRE_CHARACTER_H
 
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include "Card/CardDef.h"   // StatusType
+
+/**
+ * @brief 一个玩家角色在「一场战斗内」的完整状态（多人时每个玩家一个）。
+ *
+ * 设计要点：
+ *   * 血量在这里，每个角色独立；RunState.hp 只作为「本地玩家」的镜像（战斗结束写回）。
+ *   * 伤害/格挡公式集中在本文件，避免「易伤」在几十张牌里各写一遍。
+ *   * 手牌不在这里（存放在 Battle 里，与 characters 下标一一对应）。
+ */
 struct Character
 {
-    /* data */
+    std::uint32_t uid = 0;          // 玩家唯一编号：同一角色可被多人选，靠它区分
+    std::string id   = "ironclad";
+    std::string name = "铁甲战士";
+
+    int maxHp = 80;
+    int hp    = 80;
+
+    int block     = 0;     // 当前格挡
+    int energy    = 3;     // 当前能量
+    int maxEnergy = 3;     // 每回合能量上限
+
+    // 状态层数
+    int strength   = 0;    // 力量：每次伤害 +层数
+    int dexterity  = 0;    // 敏捷：每次格挡 +层数
+    int vulnerable = 0;    // 易伤：受到的伤害 ×1.5（按回合递减）
+    int weak       = 0;    // 虚弱：造成的伤害 ×0.75（按回合递减）
+    int poison     = 0;    // 中毒：回合开始扣血（暂未接入）
+
+    bool alive() const { return hp > 0; }
+
+    // ---------- 伤害 / 格挡换算 ----------
+
+    // 我方打出去的伤害：基础值 + 力量，虚弱打折
+    int outgoingDamage(int base) const
+    {
+        int d = std::max(0, base + strength);
+        if (weak > 0) d = d * 3 / 4;
+        return std::max(0, d);
+    }
+
+    // 我方受到的伤害：易伤加成（扣格挡在 takeDamage 里做）
+    int incomingDamage(int raw) const
+    {
+        int d = std::max(0, raw);
+        if (vulnerable > 0) d = d * 3 / 2;
+        return d;
+    }
+
+    // 获得格挡：基础值 + 敏捷
+    int blockGain(int base) const
+    {
+        return std::max(0, base + dexterity);
+    }
+
+    // 承受一次伤害：先扣格挡再扣血，返回「实际掉的血」
+    int takeDamage(int raw)
+    {
+        const int dmg      = incomingDamage(raw);
+        const int absorbed = std::min(block, dmg);
+        block -= absorbed;
+
+        const int lost = dmg - absorbed;
+        hp = std::max(0, hp - lost);
+        return lost;
+    }
+
+    int heal(int n)
+    {
+        if (n <= 0 || !alive()) return 0;
+        const int before = hp;
+        hp = std::min(maxHp, hp + n);
+        return hp - before;
+    }
+
+    // ---------- 回合流程 ----------
+
+    // 战斗开始：清格挡/状态、回能量；血量保留（跨战斗延续）
+    void resetForBattle()
+    {
+        block      = 0;
+        energy     = maxEnergy;
+        strength   = 0;
+        dexterity  = 0;
+        vulnerable = 0;
+        weak       = 0;
+        poison     = 0;
+    }
+
+    // 自己回合开始：能量回满
+    void startTurn()
+    {
+        energy = maxEnergy;
+    }
+
+    // 自己回合结束：护甲清空，回合类状态递减
+    void endTurn()
+    {
+        block = 0;
+        if (vulnerable > 0) --vulnerable;
+        if (weak > 0)       --weak;
+        if (strength > 0)   --strength;
+        if (dexterity > 0)  --dexterity;
+        if (poison > 0)     --poison;
+    }
+
+    void addStatus(StatusType type, int stacks)
+    {
+        switch (type) {
+        case StatusType::STRENGTH:   strength   += stacks; break;
+        case StatusType::DEXTERITY:  dexterity  += stacks; break;
+        case StatusType::VULNERABLE: vulnerable += stacks; break;
+        case StatusType::WEAK:       weak       += stacks; break;
+        case StatusType::POISON:     poison     += stacks; break;
+        }
+    }
 };
 
-
-#endif
+#endif // SHATTERED_SPIRE_CHARACTER_H

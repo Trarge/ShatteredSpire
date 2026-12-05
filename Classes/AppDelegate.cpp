@@ -1,5 +1,7 @@
 ﻿#include "AppDelegate.h"
 #include "Scenes/MainMenuScene.h"
+#include "Card/CardDatabase.h"
+#include "Enemy/EnemyDatabase.h"
 
 USING_NS_CC;
 
@@ -48,6 +50,16 @@ bool AppDelegate::applicationDidFinishLaunching()
                                     ResolutionPolicy::SHOW_ALL);
 
     register_all_packages();
+
+    // 卡牌表：启动时加载一次（index.json 里列出每个角色的卡池文件）
+    if (!CardDatabase::instance().load("data/cards/index.json")) {
+        CCLOG("[App] 卡牌表加载失败，检查 Resources/data/cards/index.json");
+    }
+
+    // 敌人表：同一套索引式加载
+    if (!EnemyDatabase::instance().load("data/enemies/index.json")) {
+        CCLOG("[App] 敌人表加载失败，检查 Resources/data/enemies/index.json");
+    }
 
     auto scene = MainMenuScene::createScene();
     director->runWithScene(scene);

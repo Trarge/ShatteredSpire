@@ -1,11 +1,14 @@
-#ifndef BATTLE_H
+﻿#ifndef BATTLE_H
 #define BATTLE_H
 
 #include <vector>
 #include "Core/RunState.h"
 #include "Core/Rng.h"
 #include "Card/CardInstance.h"
+#include "Card/CardDatabase.h"
 #include "Enemy/Enemy.h"
+#include "Enemy/EnemyDef.h"
+#include "Character/Character.h"
 
 enum class Phase{
     PLAYER,
@@ -20,44 +23,107 @@ struct BattleResult{
     int goldEarned = 0;
 };
 
+/**
+ * 单个玩家在战斗中的完整状态：角色数值 + 四个牌堆。
+ * 每个玩家一副牌（draw/discard/exhaust/hand 都是独立的）。
+ */
+struct PlayerSlot {
+    Character character;
+    std::vector<CardInstance> hand;
+    std::vector<CardInstance> draw;
+    std::vector<CardInstance> discard;
+    std::vector<CardInstance> exhaust;
+};
+
+/**
+ * 多人战斗：
+ *   * players[i]  —— 第 i 个玩家（角色数值 + 自己的四个牌堆）
+ *   * enemyList   —— 共享的敌人
+ *   * 回合制：currentPlayer 轮流行动，全员结束回合后敌人才行动
+ */
 class Battle{
 public:
     Battle(RunState& runState, std::uint32_t seed);
+
+    // 加入一个玩家：角色状态 + 他这副牌（牌组副本，不会被战斗改乱）
+    void addPlayer(const Character& c, const std::vector<CardInstance>& deck);
+
+    // 从 RunState 的第 runIndex 个玩家建战斗角色：hp/maxHp/uid/牌组都取自 RunState
+    void addPlayerFromRun(std::size_t runIndex);
+    void addPlayersFromRun();                       // 全部玩家
     void addEnemy(const Enemy& enemy);
     void start();
-    
-    bool playCard(std::size_t handIndex, int targetIndex = -1);
-    void drawToHand(int n);
-    void endTurn();
+
+    bool playCard(std::size_t handIndex, int targetIndext = -1);
+    void drawToHand(int n);                  // 给当前行动玩家抽牌
+    void endTurn();                          // 当前玩家结束回合
     bool finished() const;
     BattleResult result() const;
 
-    // 实现讲头n张牌从一个牌堆转移到另一个牌堆（n=0转移全部）
+    // 把 v1 开头的 n 张牌移到 v2 末尾（n = 0 表示全部）
     void moveCards(std::vector<CardInstance>& v1,
         std::vector<CardInstance>& v2,
-        int n = 0); 
+        int n = 0);
 
-    // UI
-    const std::vector<CardInstance>& hand() const;   // 查看手牌堆
-    const std::vector<Enemy>& enemies() const;       // 返回敌人
-    int getEnergy() const;                                 // 返回剩余能量
-    int getPlayerBlock() const;                            // 返回角色格挡值
-    Phase getPhase() const;                                // 返回对战状态（轮到谁）
-    
+    // ---- 本地玩家（联机时由服务器分配；单机 = 0）----
+    void setLocalPlayer(std::size_t index);
+    std::size_t localIndex() const;
+    const Character& localCharacter() const;
+    const std::vector<CardInstance>& localHand() const;   // 只有自己的手牌该给 UI 画
+
+    // ---- UI ----
+    const std::vector<CardInstance>& hand() const;            // 当前行动玩家的手牌
+    const std::vector<CardInstance>& handOf(std::size_t i) const;
+
+    // 【调试/观战接口】查看任意玩家手牌；联机正式版服务器必须裁剪成空表
+    std::size_t handCountOf(std::size_t i) const;
+    std::size_t drawCountOf(std::size_t i) const;
+    std::size_t discardCountOf(std::size_t i) const;
+    std::size_t exhaustCountOf(std::size_t i) const;
+
+    const std::vector<Enemy>& enemies() const;
+    std::size_t characterCount() const;
+    std::size_t activeIndex() const;
+    const Character& characterAt(std::size_t i) const;
+    std::uint32_t uidOf(std::size_t i) const;          // 第 i 个玩家的唯一 uid
+    int indexOfUid(std::uint32_t uid) const;           // 按 uid 找下标，找不到返回 -1
+    const Character& activeCharacter() const;
+
+    // 敌人当前意图（UI 画头顶的剑/盾/加号）；没有模板时返回 nullptr
+    const EnemyAction* enemyIntent(std::size_t enemyIndex) const;
+
+    int getEnergy() const;        // 当前玩家剩余能量
+    int getPlayerBlock() const;   // 当前玩家格挡
+    Phase getPhase() const;
+    int getTurn() const;
+
+private:
+    PlayerSlot& current();
+    const PlayerSlot& current() const;
+    bool allPlayersDown() const;
+    void syncRunState();                       // 把各玩家血量写回 RunState
+
+    void resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex);
+    void damageEnemy(Enemy& enemy, int base);
+    void enemyAttack(Enemy& enemy, std::size_t target, int base);
+    int actionIndexForRound(int round, const std::string& defId) const;   // (round-1) % actions.size()
+    void executeEnemyAction(Enemy& enemy);          // 按 def.actions 循环执行
+    std::size_t pickTargetPlayer();            // 随机挑一个活着的玩家
+    void checkBattleEnd();
 
 private:
     RunState& run;
     Rng rng;
 
-    // 手牌堆、抽牌堆、弃牌堆、消耗牌堆
-    std::vector<CardInstance> handCards, drawCards, discardCards, exhaustCards;
-    std::vector<Enemy> enemyList;   // 敌人堆
-    int maxEnergy = 0;              // 局内最大能量
-    int energy = 0;                 // 当前能量
-    int cardPerTurn = 0;            // 每回合抽牌数
-    int cardSum = 0;                // 总手牌数量
-    int playBlock = 0;              // 当前护甲
-    int turn = 0;                   // 回合数
-    Phase phase = Phase::PLAYER;    // 行动方
+    std::vector<PlayerSlot> players;
+    std::vector<Enemy> enemyList;
+
+    std::size_t currentPlayer = 0;   // 当前行动玩家（回合顺序）
+    std::size_t localPlayer   = 0;   // 本地客户端对应的玩家（联机时由服务器指定）
+    int playersEnded = 0;            // 本轮已结束回合的人数
+    std::uint32_t nextPlayerUid = 1;  // 自动分配 uid 用
+    int cardPerTurn = 5;
+    int turn = 0;
+    Phase phase = Phase::PLAYER;
 };
 #endif

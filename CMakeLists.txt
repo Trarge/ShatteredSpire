@@ -96,10 +96,12 @@ endif()
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
      Classes/Battle/Battle.h
-     Classes/Card/CardId.h
+     Classes/Card/CardDatabase.h
      Classes/Card/CardDef.h
      Classes/Card/CardInstance.h
-     Classes/Card/CardDatabase.h
+     Classes/Card/Deck.h
+     Classes/Enemy/EnemyDatabase.h
+     Classes/Enemy/EnemyDef.h
      Classes/Core/GameManager.h
      Classes/Core/GameState.h
      Classes/Core/Rng.h
@@ -121,6 +123,8 @@ list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
      Classes/Battle/Battle.cpp
      Classes/Card/CardDatabase.cpp
+     Classes/Card/Deck.cpp
+     Classes/Enemy/EnemyDatabase.cpp
      Classes/Network/MessageCodec.cpp
      Classes/Network/DirectTcpTransport.cpp
      Classes/Network/LanServer.cpp

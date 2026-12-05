@@ -1,4 +1,4 @@
-#ifndef RELIC_H
+﻿#ifndef RELIC_H
 #define RELIC_H
 
 struct Relic

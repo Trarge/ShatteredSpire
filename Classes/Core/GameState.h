@@ -7,6 +7,8 @@ enum class GameState {
     MAP,            // 地图
     BATTLE,         // 战斗
     REWARD,         // 奖励
+    STORE,          // 商店
+    INCIDENT,       // 事件
     GAME_OVER       // 游戏结束
 };
 

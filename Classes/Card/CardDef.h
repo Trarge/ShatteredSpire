@@ -1,47 +1,40 @@
-// 对所有卡的信息
-#pragma once
-#include "CardId.h"
+﻿// 对所有卡的信息
+#ifndef CARDDEF
+#define CARDDEF
+
 #include <string>
 #include <vector>
-#include <cstdint>
 
-enum class CardType {
-	ATTACK,
-	SKILL,
-	POWER       //之后再拓展，先留着
+enum class CardType     { ATTACK, SKILL, POWER, STATUS, CURSE };
+enum class CardRarity   { BASIC, COMMON, UNCOMMON, RARE };
+enum class TargetType  { NONE, SELF, SINGLE_ENEMY, ALL_ENEMY, RANDOM_ENEMY };
+enum class EffectType   { DAMAGE, BLOCK, DRAW, GAIN_ENERGY, APPLY_STATUS, HEAL };
+enum class StatusType   { STRENGTH, DEXTERITY, VULNERABLE, WEAK, POISON };
+
+struct CardEffect{
+    EffectType type ;
+    int  value;         // 基础值
+    int  valueUpgraded;       // 升级后的值（-1 表示不变）
+    int  times;         // 多段：如「5 点伤害 × 3」
+    TargetType target;
+    StatusType status;
+    int  duration;         // 状态层数
 };
 
-enum class TargetType {
-	SELF,
-	SINGLE_ENEMY,
-	ALL_ENEMIES
+struct CardDef{
+    std::string uid;     // "strick"
+    std::string name;   // "打击"
+    std::string description;    // 卡牌描述
+    CardType type;      // 牌类型
+    CardRarity rarity;
+    std::string pool;   // 所属卡池：ironclad / silent / colorless（不写则用文件名）
+    TargetType target;
+    int cost;
+    int costUpgraded;
+    bool exhaust;       // 是否消耗
+    bool ethereal;      // 是否虚无
+    bool canUpgrade;    // 是否可以升级
+    std::vector<CardEffect> effects;
 };
 
-enum class EffectType {
-	DAMAGE,
-	BLOCK,
-	POISON,
-	DRAW_CARD,
-	GAIN_ENERGY
-};
-
-struct EffectSpec {
-	EffectType type;     //产生的效果
-	int amount;			//造成效果的数值
-};
-
-//卡牌模版如下
-
-struct CardDef {
-	CardId id;
-	std::string name;
-	std::string description;
-
-	int cost = 0;
-	CardType cardType = CardType::ATTACK;
-	TargetType targetType = TargetType::SINGLE_ENEMY;
-
-	std::vector<EffectSpec> effects;
-
-	bool exhaust = false;
-};
+#endif

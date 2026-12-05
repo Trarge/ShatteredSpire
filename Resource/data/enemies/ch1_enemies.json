@@ -1,0 +1,40 @@
+[
+    {
+        "id": "cultist",
+        "name": "邪教徒",
+        "maxHp": 48,
+        "actions": [
+            { "type": "ATTACK", "value": 6 },
+            { "type": "BUFF",   "status": "STRENGTH", "value": 2 },
+            { "type": "ATTACK", "value": 9 }
+        ]
+    },
+    {
+        "id": "jaw_worm",
+        "name": "颚虫",
+        "maxHp": 44,
+        "actions": [
+            { "type": "ATTACK", "value": 11, "attackType": "PARTICULAR", "target": 0 },
+            { "type": "ATTACK", "value": 7 },
+            { "type": "BLOCK",  "value": 6 }
+        ]
+    },
+    {
+        "id": "louse",
+        "name": "虱虫",
+        "maxHp": 15,
+        "actions": [
+            { "type": "ATTACK", "value": 5, "times": 2 },
+            { "type": "BLOCK",  "value": 5 }
+        ]
+    },
+    {
+        "id": "spitter",
+        "name": "吐酸怪",
+        "maxHp": 30,
+        "actions": [
+            { "type": "ATTACK", "value": 4, "attackType": "ALL" },
+            { "type": "BUFF",   "status": "STRENGTH", "value": 1 }
+        ]
+    }
+]
