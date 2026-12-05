@@ -105,6 +105,15 @@ list(APPEND GAME_HEADER
      Classes/Core/Rng.h
      Classes/Core/RunState.h
      Classes/Core/Seed.h
+     Classes/Network/NetworkTypes.h
+     Classes/Network/MessageCodec.h
+     Classes/Network/IMessageTransport.h
+     Classes/Network/DirectTcpTransport.h
+     Classes/Network/LanServer.h
+     Classes/Network/LanClient.h
+     Classes/Network/LanSession.h
+     Classes/Network/NetworkBattleBridge.h
+     Classes/Scenes/LanLobbyScene.h
      Classes/Scenes/MainMenuScene.h
      )
 
@@ -112,6 +121,13 @@ list(APPEND GAME_SOURCE
      Classes/AppDelegate.cpp
      Classes/Battle/Battle.cpp
      Classes/Card/CardDatabase.cpp
+     Classes/Network/MessageCodec.cpp
+     Classes/Network/DirectTcpTransport.cpp
+     Classes/Network/LanServer.cpp
+     Classes/Network/LanClient.cpp
+     Classes/Network/LanSession.cpp
+     Classes/Network/NetworkBattleBridge.cpp
+     Classes/Scenes/LanLobbyScene.cpp
      Classes/Scenes/MainMenuScene.cpp
      )
 
@@ -143,10 +159,17 @@ if(NOT ANDROID)
 else()
     add_library(${APP_NAME} SHARED ${all_code_files})
     add_subdirectory(${COCOS2DX_ROOT_PATH}/cocos/platform/android ${ENGINE_BINARY_PATH}/cocos/platform)
-    target_link_libraries(${APP_NAME} -Wl,--whole-archive cpp_android_spec -Wl,--no-whole-archive)
+    target_link_libraries(${APP_NAME} PRIVATE
+        -Wl,--whole-archive cpp_android_spec -Wl,--no-whole-archive
+    )
 endif()
 
-target_link_libraries(${APP_NAME} cocos2d)
+target_link_libraries(${APP_NAME} PRIVATE cocos2d)
+
+if(WIN32)
+    target_link_libraries(${APP_NAME} PRIVATE ws2_32)
+endif()
+
 target_include_directories(${APP_NAME}
         PRIVATE Classes
         PRIVATE ${COCOS2DX_ROOT_PATH}/cocos/audio/include/
