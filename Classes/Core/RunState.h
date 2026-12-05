@@ -1,57 +1,105 @@
-#ifndef RUNSTATE_H
+﻿#ifndef RUNSTATE_H
 #define RUNSTATE_H
+
 #include <algorithm>
 #include <cstdint>
-#include <vector>
 #include <string>
+#include <vector>
 
-// 存储整局游戏中的参数（不包括一关之内的参数，如strength等）
+#include "Card/CardInstance.h"
+
+// ---------------------------------------------------------------
+// 单个玩家在整个 run 中的数据（不含一关之内的临时状态，如力量/格挡）
+// ---------------------------------------------------------------
+struct PlayerRunState
+{
+    std::uint32_t uid = 0;                 // 玩家唯一编号（同一角色可被多人选）
+    std::string characterId = "ironclad";
+    int maxHp = 0;
+    int hp    = 0;
+    int money = 0;
+
+    std::vector<CardInstance> deck;        // 这个玩家的牌组（每人一副）
+    // std::vector<RelicInstance> relics;  // 以后加
+
+    bool isDead() const { return maxHp > 0 && hp <= 0; }
+};
+
+// ---------------------------------------------------------------
+// 整局数据：多人 => 多个 PlayerRunState
+// ---------------------------------------------------------------
 struct RunState
 {
-    std::string characterId;
-    int maxHp = 0;
-    int hp = 0;
-    int gold = 0;
+    std::vector<PlayerRunState> players;
     int floor = 0;
     std::uint32_t seed = 0;
 
-    // 这里等后面card和relic写好了再改
-    // std::vector<CardsInstance> deck;
-    // std::vector<RelicsInstance> relics;
-
-    void reset(
-        const std::string& newCharacterId,
-        int initialHp,
-        std::uint32_t newseed
-    )
+    // 单人开局（兼容旧调用）
+    void reset(const std::string& newCharacterId, int initialHp, std::uint32_t newseed)
     {
-        characterId = newCharacterId;
+        resetPlayers(std::vector<std::string>{ newCharacterId }, initialHp, newseed);
+    }
 
-        maxHp = initialHp;
-        hp = initialHp;
-
-        gold = 0;
+    // 多人开局：每人一个角色 id
+    void resetPlayers(const std::vector<std::string>& characterIds,
+                      int initialHp,
+                      std::uint32_t newseed)
+    {
+        players.clear();
+        players.reserve(characterIds.size());
+        std::uint32_t nextUid = 1;
+        for (const auto& id : characterIds) {
+            PlayerRunState p;
+            p.uid         = nextUid++;          // 1,2,3… 与角色 id 无关
+            p.characterId = id;
+            p.maxHp = p.hp = initialHp;
+            players.push_back(std::move(p));
+        }
         floor = 1;
-
-        seed = newseed;
-
-        // 后续补充
-        // deck.clear();塞入初试牌
-        // relics.clear(); 清空遗物列表
+        seed  = newseed;
     }
 
-    bool isDead() const { 
-        return maxHp > 0 && hp <= 0; 
+    std::size_t playerCount() const { return players.size(); }
+
+    // 全队总血量（结算/UI 汇总用）
+    int totalHp() const
+    {
+        int sum = 0;
+        for (const auto& p : players) sum += p.hp;
+        return sum;
     }
 
-    void takeDamage(int n){
-        if(maxHp <= 0 || n <= 0)  return;
-        hp = std::max(0, hp - n);
+    // 全员倒下才算死（空表视为未死，避免开局判断误伤）
+    bool isDead() const
+    {
+        if (players.empty()) return false;
+        for (const auto& p : players) {
+            if (!p.isDead()) return false;
+        }
+        return true;
     }
-    void heal(int n){
-        if(maxHp <= 0 || n <= 0) return;
-        hp = std::min(maxHp, hp + n);
-        return;
+
+    // 直接查看玩家名称与血量
+    PlayerRunState& at(std::size_t i)
+    {
+        static PlayerRunState dummy;
+        return (i < players.size()) ? players[i] : dummy;
     }
+
+    const PlayerRunState& at(std::size_t i) const
+    {
+        static const PlayerRunState dummy;
+        return (i < players.size()) ? players[i] : dummy;
+    }
+
+    // 本地玩家（联机时由服务器指定；单机 = 0）
+    PlayerRunState& local() { return at(0); }
+    const PlayerRunState& local() const { return at(0); }
+
+    // TODO: 其他玩家加入房间时加入player列表，并分配index
+
+
+
 };
-#endif
+
+#endif // RUNSTATE_H

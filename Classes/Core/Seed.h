@@ -1,4 +1,4 @@
-#ifndef SHATTERED_SPIRE_CORE_SEED_H
+﻿#ifndef SHATTERED_SPIRE_CORE_SEED_H
 #define SHATTERED_SPIRE_CORE_SEED_H
 
 #include <chrono>

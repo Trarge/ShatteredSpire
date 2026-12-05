@@ -5,8 +5,10 @@
 #include "Rng.h"
 #include "RunState.h"
 #include "Seed.h"
+#include "Card/Deck.h"
 
 #include <cstdint>
+#include <vector>
 #include <string>
 
 /**
@@ -50,11 +52,24 @@ public:
     void startNewRun(std::uint32_t seed = 0,
                      const std::string& characterId = "ironclad",
                      int initialHp = 80) {
-        if (seed == 0) {
-            seed = generateSeed();
+        startNewRunMulti(seed, std::vector<std::string>{ characterId }, initialHp);
+    }
+
+    /**
+     * @brief 多人开局：每个角色各自一副初始牌组。
+     * @param characterIds 联机时由服务器/房主确定，顺序即回合顺序。
+     */
+    void startNewRunMulti(std::uint32_t seed,
+                          const std::vector<std::string>& characterIds,
+                          int initialHp = 80) {
+        if (seed == 0) seed = generateSeed();
+        if (characterIds.empty()) return;
+
+        runState.resetPlayers(characterIds, initialHp, seed);
+        for (auto& p : runState.players) {
+            p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副，每张牌独立 uid
         }
 
-        runState.reset(characterId, initialHp, seed);
         rng.reseed(seed);
         currentState = GameState::CHARACTER;
     }
