@@ -29,12 +29,52 @@ ENGINE_VERSION = "3.17.2"
 SOURCE_URL = "https://codeload.github.com/cocos2d/cocos2d-x/zip/refs/tags/cocos2d-x-%s" % ENGINE_VERSION
 DEPS_FALLBACK = "https://github.com/cocos2d/cocos2d-x-3rd-party-libs-bin/archive/v3-deps-158.zip"
 
+# GitHub 在国内经常连不上。这里给出「镜像前缀」候选，download() 会按顺序尝试：
+#   1) 环境变量 SP_GH_MIRROR 指定的镜像（例如 https://ghfast.top）
+#   2) 直连 GitHub
+#   3) 内置的公共加速镜像
+# 镜像规则：把完整 GitHub URL 拼在镜像域名后面即可。
+MIRROR_FALLBACKS = [
+    "https://ghfast.top/",
+    "https://gh-proxy.com/",
+    "https://ghproxy.net/",
+]
+
 
 def log(msg):
     print("[bootstrap] " + msg, flush=True)
 
 
+def candidates(url):
+    """按优先级给出同一份资源的所有可下载地址。"""
+    seen = set()
+    out = []
+    custom = os.environ.get("SP_GH_MIRROR", "").strip().rstrip("/")
+    if custom:
+        out.append(custom + "/" + url)
+    out.append(url)
+    for base in MIRROR_FALLBACKS:
+        out.append(base.rstrip("/") + "/" + url)
+    for item in out:
+        if item not in seen:
+            seen.add(item)
+            yield item
+
+
 def download(url, dest):
+    """依次尝试直连与镜像，第一个成功的写到 dest。"""
+    errors = []
+    for candidate in candidates(url):
+        try:
+            _download_one(candidate, dest)
+            return
+        except Exception as exc:  # 网络错误、超时、404 都换下一个镜像
+            errors.append("%s -> %s" % (candidate, exc))
+            log("  failed: %s" % exc)
+    raise RuntimeError("all mirrors failed:\n  " + "\n  ".join(errors))
+
+
+def _download_one(url, dest):
     log("downloading %s" % url)
     req = urllib.request.Request(url, headers={"User-Agent": "bootstrap-engine"})
     with urllib.request.urlopen(req, timeout=120) as resp, open(dest + ".part", "wb") as out:

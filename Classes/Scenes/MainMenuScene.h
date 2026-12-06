@@ -1,4 +1,4 @@
-﻿// 菜单界面
+// 菜单界面
 #ifndef _MAIN_MENU_SCENE_H_
 #define _MAIN_MENU_SCENE_H_
 
@@ -8,9 +8,8 @@
 /**
  * @brief 主菜单场景。
  *
- * 目前只做两件事：
- *   1. 验证引擎能正常渲染（标题 + 按钮）；
- *   2. 用 GameManager 驱动 GameState 的状态切换，作为后续「选角 / 地图 / 战斗 / 奖励」的场景入口。
+ * 目前负责：标题、开始游戏（进入战斗）、退出、键盘快捷键。
+ * 选角 / 联机入口等界面做好后，在这里各加一个按钮即可。
  */
 class MainMenuScene : public cocos2d::Layer
 {
@@ -22,13 +21,9 @@ public:
     CREATE_FUNC(MainMenuScene);
 
 private:
-    void advanceState();
-    void refreshStateLabel();
+    void onStartGame(cocos2d::Ref* sender);
+    void onQuit(cocos2d::Ref* sender);
     void onKeyPressed(cocos2d::EventKeyboard::KeyCode keyCode, cocos2d::Event* event);
-
-    static const char* stateName(GameState state);
-
-    cocos2d::Label* _stateLabel = nullptr;
 };
 
 #endif // _MAIN_MENU_SCENE_H_

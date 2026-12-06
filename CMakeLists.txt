@@ -115,8 +115,12 @@ list(APPEND GAME_HEADER
      Classes/Network/LanClient.h
      Classes/Network/LanSession.h
      Classes/Network/NetworkBattleBridge.h
+     Classes/Scenes/BattleScene.h
      Classes/Scenes/LanLobbyScene.h
      Classes/Scenes/MainMenuScene.h
+     Classes/Scenes/SceneRouter.h
+     Classes/UI/CardView.h
+     Classes/UI/Theme.h
      )
 
 list(APPEND GAME_SOURCE
@@ -131,8 +135,11 @@ list(APPEND GAME_SOURCE
      Classes/Network/LanClient.cpp
      Classes/Network/LanSession.cpp
      Classes/Network/NetworkBattleBridge.cpp
+     Classes/Scenes/BattleScene.cpp
      Classes/Scenes/LanLobbyScene.cpp
      Classes/Scenes/MainMenuScene.cpp
+     Classes/Scenes/SceneRouter.cpp
+     Classes/UI/CardView.cpp
      )
 
 if(ANDROID)
