@@ -1,8 +1,12 @@
 #include "Scenes/BattleScene.h"
 
+#include <algorithm>
+
+#include "Card/CardDatabase.h"
 #include "Core/GameManager.h"
 #include "Enemy/EnemyDatabase.h"
 #include "Scenes/SceneRouter.h"
+#include "UI/CardView.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
@@ -150,6 +154,42 @@ void BattleScene::buildHud()
     _pileLabel->setPosition(origin.x + 40, origin.y + 40);
     this->addChild(_pileLabel, 5);
 
+    // ---- 手牌层（每次刷新整体重建，牌数少，开销可以忽略）----
+    _handLayer = Node::create();
+    this->addChild(_handLayer, 6);
+
+    // ---- 提示条 ----
+    _tipLabel = Label::createWithSystemFont("", Theme::font(), 20);
+    _tipLabel->setColor(Theme::gold());
+    _tipLabel->setPosition(origin.x + 480, origin.y + 260);
+    _tipLabel->setVisible(false);
+    this->addChild(_tipLabel, 15);
+
+    // ---- 敌人点击区（选中单体牌后点这里出牌）----
+    auto enemyHit = Node::create();
+    enemyHit->setContentSize(Size(340, 200));
+    enemyHit->setPosition(origin.x + 540, origin.y + 380);
+    this->addChild(enemyHit, 3);
+
+    auto enemyListener = EventListenerTouchOneByOne::create();
+    enemyListener->setSwallowTouches(true);
+    enemyListener->onTouchBegan = [this, enemyHit](Touch* touch, Event*) {
+        if (_selected < 0)
+        {
+            return false;   // 没在选目标，交给别的节点处理
+        }
+        const Vec2 local = enemyHit->convertToNodeSpace(touch->getLocation());
+        if (local.x < 0 || local.y < 0 ||
+            local.x > enemyHit->getContentSize().width ||
+            local.y > enemyHit->getContentSize().height)
+        {
+            return false;
+        }
+        playSelected(0);    // 第一版只有 1 个敌人
+        return true;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(enemyListener, enemyHit);
+
     auto endLabel = Label::createWithSystemFont("结束回合", Theme::font(), 26);
     endLabel->setColor(Theme::gold());
     auto endItem = MenuItemLabel::create(endLabel, CC_CALLBACK_1(BattleScene::onEndTurn, this));
@@ -264,6 +304,168 @@ void BattleScene::refreshHud()
             }
         }
     }
+
+    rebuildHand();
+}
+
+void BattleScene::rebuildHand()
+{
+    if (_handLayer == nullptr || !_battle)
+    {
+        return;
+    }
+
+    _handLayer->removeAllChildren();
+    _cards.clear();
+    _selected = -1;
+
+    const auto& hand = _battle->localHand();
+    const int count = static_cast<int>(hand.size());
+    if (count <= 0)
+    {
+        return;
+    }
+
+    // 10 张以内平铺，超过就压缩间距，保证不超出屏幕
+    const float spacing = std::min(112.0f, 780.0f / static_cast<float>(std::max(1, count)));
+    const float total   = spacing * static_cast<float>(count - 1) + CardView::kWidth;
+    const float startX  = (960.0f - total) * 0.5f;
+
+    const Character& me = _battle->localCharacter();
+    const bool myTurn = (_battle->getPhase() == Phase::PLAYER)
+                     && (_battle->activeIndex() == _battle->localIndex());
+
+    for (int i = 0; i < count; ++i)
+    {
+        const CardInstance& inst = hand[static_cast<std::size_t>(i)];
+        const CardDef* def = CardDatabase::instance().find(inst.defId);
+        if (def == nullptr)
+        {
+            _cards.push_back(nullptr);   // 保持下标与手牌一一对应
+            continue;
+        }
+
+        CardView* card = CardView::create(inst, *def, [this, i]() { onCardClicked(i); });
+        if (card == nullptr)
+        {
+            _cards.push_back(nullptr);
+            continue;
+        }
+
+        card->setHomePosition(Vec2(startX + spacing * static_cast<float>(i), 56.0f));
+
+        const int cost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
+        card->setPlayable(myTurn && me.energy >= cost);
+
+        _handLayer->addChild(card, i);
+        _cards.push_back(card);
+    }
+}
+
+void BattleScene::onCardClicked(int handIndex)
+{
+    if (!_battle || _battle->finished())
+    {
+        return;
+    }
+
+    if (_battle->getPhase() != Phase::PLAYER ||
+        _battle->activeIndex() != _battle->localIndex())
+    {
+        showTip("现在不是你的回合");
+        return;
+    }
+
+    const auto& hand = _battle->localHand();
+    if (handIndex < 0 || handIndex >= static_cast<int>(hand.size()))
+    {
+        return;
+    }
+
+    // 再点一次同一张 = 取消
+    if (_selected == handIndex)
+    {
+        cancelSelection();
+        return;
+    }
+
+    if (_selected >= 0 && _selected < static_cast<int>(_cards.size()) && _cards[_selected])
+    {
+        _cards[_selected]->setSelected(false);
+    }
+
+    const CardInstance& inst = hand[static_cast<std::size_t>(handIndex)];
+    const CardDef* def = CardDatabase::instance().find(inst.defId);
+    if (def == nullptr)
+    {
+        return;
+    }
+
+    const int cost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
+    if (_battle->localCharacter().energy < cost)
+    {
+        showTip("能量不足");
+        return;
+    }
+
+    _selected = handIndex;
+    if (_selected < static_cast<int>(_cards.size()) && _cards[_selected])
+    {
+        _cards[_selected]->setSelected(true);
+    }
+
+    if (def->target == TargetType::SINGLE_ENEMY)
+    {
+        showTip("点击敌人以打出「" + def->name + "」");
+    }
+    else
+    {
+        playSelected(-1);   // 自身 / 全体 / 无目标，直接结算
+    }
+}
+
+void BattleScene::playSelected(int targetIndex)
+{
+    if (!_battle || _selected < 0)
+    {
+        return;
+    }
+
+    const int handIndex = _selected;
+    _selected = -1;
+
+    if (!_battle->playCard(static_cast<std::size_t>(handIndex), targetIndex))
+    {
+        showTip("这张牌现在打不出去");
+    }
+
+    refreshHud();   // 无论成功失败都重建，避免界面和状态不一致
+}
+
+void BattleScene::cancelSelection()
+{
+    if (_selected >= 0 && _selected < static_cast<int>(_cards.size()) && _cards[_selected])
+    {
+        _cards[_selected]->setSelected(false);
+    }
+    _selected = -1;
+}
+
+void BattleScene::showTip(const std::string& text)
+{
+    if (_tipLabel == nullptr)
+    {
+        return;
+    }
+
+    _tipLabel->stopAllActions();
+    _tipLabel->setString(text);
+    _tipLabel->setOpacity(255);
+    _tipLabel->setVisible(true);
+    _tipLabel->runAction(Sequence::create(
+        DelayTime::create(1.2f),
+        FadeOut::create(0.4f),
+        nullptr));
 }
 
 // ---------------------------------------------------------------------------
@@ -294,18 +496,38 @@ void BattleScene::onKeyPressed(EventKeyboard::KeyCode code, Event* event)
 {
     CC_UNUSED_PARAM(event);
 
-    switch (code)
+    // Esc：先取消选牌，没选牌才返回菜单
+    if (code == EventKeyboard::KeyCode::KEY_ESCAPE)
     {
-    case EventKeyboard::KeyCode::KEY_SPACE:
-    case EventKeyboard::KeyCode::KEY_ENTER:
-        onEndTurn(nullptr);
-        break;
+        if (_selected >= 0)
+        {
+            cancelSelection();
+        }
+        else
+        {
+            onBack(nullptr);
+        }
+        return;
+    }
 
-    case EventKeyboard::KeyCode::KEY_ESCAPE:
-        onBack(nullptr);
-        break;
+    // 空格 / 回车：结束回合（选牌中不响应，避免误触）
+    if (code == EventKeyboard::KeyCode::KEY_SPACE ||
+        code == EventKeyboard::KeyCode::KEY_ENTER ||
+        code == EventKeyboard::KeyCode::KEY_KP_ENTER)
+    {
+        if (_selected < 0)
+        {
+            onEndTurn(nullptr);
+        }
+        return;
+    }
 
-    default:
-        break;
+    // 数字键 1-9：选中对应手牌
+    const int first = static_cast<int>(EventKeyboard::KeyCode::KEY_1);
+    const int last  = static_cast<int>(EventKeyboard::KeyCode::KEY_9);
+    const int key   = static_cast<int>(code);
+    if (key >= first && key <= last)
+    {
+        onCardClicked(key - first);
     }
 }

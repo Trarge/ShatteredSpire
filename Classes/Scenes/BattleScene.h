@@ -3,8 +3,12 @@
 
 #include "cocos2d.h"
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "Battle/Battle.h"
+
+class CardView;
 
 /**
  * @brief 战斗界面（第一版骨架）。
@@ -19,7 +23,7 @@
  *   [x] 显示玩家血/护甲/能量、敌人血/意图、抽弃牌堆数量
  *   [x] 结束回合（含敌人行动后的刷新）
  *   [x] 返回菜单
- *   [ ] 手牌区（下一步：CardView + 点击选牌 + 选目标）
+ *   [x] 手牌区：点击选牌、单体牌选目标、能量不足置灰并提示
  *   [ ] 伤害飘字、战斗日志、动画
  */
 class BattleScene : public cocos2d::Layer
@@ -36,6 +40,11 @@ private:
     void setupBattle();     // 建一局 + 建战斗 + 加敌人 + start()
     void buildHud();        // 只建一次：背景、文字、按钮
     void refreshHud();      // 状态变了就调：把 Battle 的数据刷到界面上
+    void rebuildHand();     // 手牌区重建（每次出牌/回合变化后）
+    void onCardClicked(int handIndex);
+    void playSelected(int targetIndex);
+    void cancelSelection();
+    void showTip(const std::string& text);
     void onEndTurn(cocos2d::Ref* sender);
     void onBack(cocos2d::Ref* sender);
     void onKeyPressed(cocos2d::EventKeyboard::KeyCode code, cocos2d::Event* event);
@@ -55,6 +64,11 @@ private:
     cocos2d::Label* _pileLabel   = nullptr;
     cocos2d::Label* _turnLabel   = nullptr;
     cocos2d::Label* _resultLabel = nullptr;
+    cocos2d::Label* _tipLabel    = nullptr;
+
+    cocos2d::Node* _handLayer = nullptr;
+    std::vector<CardView*> _cards;
+    int _selected = -1;      // 当前选中的手牌下标，-1 表示没选
 };
 
 #endif // SHATTERED_SPIRE_BATTLE_SCENE_H
