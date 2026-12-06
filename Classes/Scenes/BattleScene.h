@@ -9,6 +9,7 @@
 #include "Battle/Battle.h"
 
 class CardView;
+class PileView;
 
 /**
  * @brief 战斗界面（第一版骨架）。
@@ -41,6 +42,10 @@ private:
     void buildHud();        // 只建一次：背景、文字、按钮
     void refreshHud();      // 状态变了就调：把 Battle 的数据刷到界面上
     void rebuildHand();     // 手牌区重建（每次出牌/回合变化后）
+    void openCardPanel(const std::string& title,
+                       const std::vector<CardInstance>& cards);   // 查看牌组/牌堆
+    void closeCardPanel();
+    void setPanelInteractive(bool enabled);
     void onCardClicked(int handIndex);
     void playSelected(int targetIndex);
     void cancelSelection();
@@ -61,14 +66,27 @@ private:
     cocos2d::Label* _blockLabel  = nullptr;
     cocos2d::Label* _enemyLabel  = nullptr;
     cocos2d::Label* _intentLabel = nullptr;
-    cocos2d::Label* _pileLabel   = nullptr;
+    cocos2d::Label* _exhaustLabel = nullptr;
     cocos2d::Label* _turnLabel   = nullptr;
     cocos2d::Label* _resultLabel = nullptr;
     cocos2d::Label* _tipLabel    = nullptr;
 
+    PileView* _drawPile    = nullptr;
+    PileView* _discardPile = nullptr;
+
     cocos2d::Node* _handLayer = nullptr;
+    cocos2d::Node* _cardPanel = nullptr;   // 查看牌组/牌堆的浮层（每次打开重建）
+    bool _panelOpen = false;
     std::vector<CardView*> _cards;
+
+    // 浮层里所有会吞点击的东西，隐藏时必须一并禁用
+    // （cocos 的触摸分发不检查节点是否可见）
+    cocos2d::EventListenerTouchOneByOne* _panelMaskListener = nullptr;
+    cocos2d::EventListenerTouchOneByOne* _panelBodyListener = nullptr;
+    cocos2d::Menu* _panelCloseMenu = nullptr;
+    std::vector<CardView*> _panelCards;
     int _selected = -1;      // 当前选中的手牌下标，-1 表示没选
+    bool _rewardScheduled = false;   // 胜利后只跳转一次奖励界面
 };
 
 #endif // SHATTERED_SPIRE_BATTLE_SCENE_H

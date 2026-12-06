@@ -38,6 +38,11 @@ public:
     // 能量不足 / 非我方回合时置灰
     void setPlayable(bool playable);
 
+    // 开关这张牌的点击监听。
+    // 用途：卡牌被放进「牌组查看」这类会被隐藏的浮层时，隐藏后必须关掉监听，
+    // 否则 cocos 仍然会把点击吞掉（触摸分发不检查节点是否可见）。
+    void setTouchEnabled(bool enabled);
+
 private:
     bool init(const CardInstance& inst,
               const CardDef& def,
@@ -59,6 +64,8 @@ private:
     cocos2d::Label*    _name   = nullptr;
     cocos2d::Label*    _desc   = nullptr;
     cocos2d::Label*    _type   = nullptr;
+
+    cocos2d::EventListenerTouchOneByOne* _listener = nullptr;
 };
 
 #endif // SHATTERED_SPIRE_UI_CARD_VIEW_H

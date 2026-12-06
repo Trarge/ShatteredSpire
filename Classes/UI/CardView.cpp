@@ -131,6 +131,7 @@ bool CardView::init(const CardInstance& inst,
         return true;
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
+    _listener = listener;
 
     return true;
 }
@@ -193,4 +194,12 @@ void CardView::setPlayable(bool playable)
     _type->setOpacity(opacity);
     _cost->setOpacity(opacity);
     _bg->setOpacity(playable ? 255 : 190);
+}
+
+void CardView::setTouchEnabled(bool enabled)
+{
+    if (_listener != nullptr)
+    {
+        _listener->setEnabled(enabled);
+    }
 }
