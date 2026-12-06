@@ -1,0 +1,146 @@
+#include "UI/CharacterView.h"
+
+#include <cmath>
+
+#include "UI/Theme.h"
+
+USING_NS_CC;
+
+CharacterView* CharacterView::create(float width, float height)
+{
+    CharacterView* view = new (std::nothrow) CharacterView();
+    if (view != nullptr && view->init(width, height))
+    {
+        view->autorelease();
+        return view;
+    }
+    CC_SAFE_DELETE(view);
+    return nullptr;
+}
+
+bool CharacterView::init(float width, float height)
+{
+    if (!Node::init())
+    {
+        return false;
+    }
+
+    _width  = width;
+    _height = height;
+
+    setContentSize(Size(width, height));
+    setAnchorPoint(Vec2(0.5f, 0.5f));
+
+    // 贴图占位：一块浅色矩形 + 描边
+    // 注意：子节点坐标以「节点左下角」为原点（与锚点无关），
+    // 锚点已经负责把节点摆到中心，这里直接铺满即可，不要再减半个宽高。
+    _body = LayerColor::create(Color4B(232, 232, 236, 255), width, height);
+    _body->setPosition(Vec2(0.0f, 0.0f));
+    addChild(_body, 0);
+
+    auto border = DrawNode::create();
+    border->drawRect(Vec2(0.0f, 0.0f), Vec2(width, height),
+                     Color4F(Color3B(120, 116, 128)));
+    addChild(border, 1);
+
+    // 受击红光（平时透明）
+    _flash = LayerColor::create(Color4B(220, 60, 60, 255), width, height);
+    _flash->setPosition(Vec2(0.0f, 0.0f));
+    _flash->setOpacity(0);
+    addChild(_flash, 2);
+
+    return true;
+}
+
+bool CharacterView::hitTest(const Vec2& worldPoint) const
+{
+    // 和 CardView 一样：convertToNodeSpace 的原点是内容左下角，
+    // 与锚点无关，所以范围是 [0, 宽] × [0, 高]。
+    const Vec2 local = convertToNodeSpace(worldPoint);
+    return local.x >= 0.0f && local.x <= _width &&
+           local.y >= 0.0f && local.y <= _height;
+}
+
+void CharacterView::playHit()
+{
+    playSlash();   // 先来一道斩击，再做闪红和抖动
+
+    if (_flash != nullptr)
+    {
+        _flash->stopAllActions();
+        _flash->setOpacity(0);
+        _flash->runAction(Sequence::create(
+            FadeTo::create(0.06f, 180),
+            FadeTo::create(0.40f, 0),
+            nullptr));
+    }
+
+    stopAllActions();
+    const Vec2 base = getPosition();
+    runAction(Sequence::create(
+        MoveTo::create(0.05f, base + Vec2(14.0f, 0.0f)),
+        MoveTo::create(0.07f, base + Vec2(-12.0f, 0.0f)),
+        MoveTo::create(0.07f, base + Vec2(8.0f, 0.0f)),
+        MoveTo::create(0.05f, base + Vec2(-4.0f, 0.0f)),
+        MoveTo::create(0.05f, base),
+        nullptr));
+}
+
+void CharacterView::playSlash()
+{
+    const float cx = _width * 0.5f;
+    const float cy = _height * 0.5f;
+
+    auto effect = Node::create();
+    effect->setPosition(Vec2(cx, cy));
+    addChild(effect, 6);
+
+    // 斜向斩击：红色外光 + 白色内芯
+    auto slash = Node::create();
+    slash->setRotation(-26.0f);
+
+    auto glow = DrawNode::create();
+    glow->drawSolidRect(Vec2(-88.0f, -10.0f), Vec2(88.0f, 10.0f),
+                        Color4F(Color3B(226, 46, 46), 0.55f));
+    slash->addChild(glow, 0);
+
+    auto core = DrawNode::create();
+    core->drawSolidRect(Vec2(-82.0f, -3.0f), Vec2(82.0f, 3.0f),
+                        Color4F(Color3B(255, 244, 236), 0.95f));
+    slash->addChild(core, 1);
+
+    slash->setScale(0.45f);
+    slash->setOpacity(0);
+    effect->addChild(slash, 1);
+
+    // 放射状火星
+    auto burst = DrawNode::create();
+    for (int i = 0; i < 8; ++i)
+    {
+        const float angle = (3.14159265f * 2.0f / 8.0f) * static_cast<float>(i) + 0.35f;
+        const float len = (i % 2 == 0) ? 46.0f : 28.0f;
+        burst->drawSegment(Vec2(0.0f, 0.0f),
+                           Vec2(std::cos(angle) * len, std::sin(angle) * len),
+                           2.0f,
+                           Color4F(Color3B(255, 196, 96), 0.9f));
+    }
+    burst->setScale(0.4f);
+    burst->setOpacity(0);
+    effect->addChild(burst, 0);
+
+    // 展开 -> 淡出
+    effect->runAction(Sequence::create(
+        Spawn::create(
+            ScaleTo::create(0.10f, 1.0f),
+            FadeIn::create(0.05f),
+            nullptr),
+        Spawn::create(
+            ScaleTo::create(0.20f, 1.18f),
+            FadeOut::create(0.20f),
+            nullptr),
+        RemoveSelf::create(),
+        nullptr));
+
+    slash->runAction(Spawn::create(ScaleTo::create(0.10f, 1.0f), nullptr));
+    burst->runAction(Spawn::create(ScaleTo::create(0.10f, 1.0f), nullptr));
+}

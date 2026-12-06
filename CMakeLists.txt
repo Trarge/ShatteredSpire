@@ -120,8 +120,11 @@ list(APPEND GAME_HEADER
      Classes/Scenes/MainMenuScene.h
      Classes/Scenes/RewardScene.h
      Classes/Scenes/SceneRouter.h
+     Classes/UI/BlockBadge.h
      Classes/UI/CardView.h
+     Classes/UI/CharacterView.h
      Classes/UI/PileView.h
+     Classes/UI/StatusBar.h
      Classes/UI/Theme.h
      )
 
@@ -142,8 +145,11 @@ list(APPEND GAME_SOURCE
      Classes/Scenes/MainMenuScene.cpp
      Classes/Scenes/RewardScene.cpp
      Classes/Scenes/SceneRouter.cpp
+     Classes/UI/BlockBadge.cpp
      Classes/UI/CardView.cpp
+     Classes/UI/CharacterView.cpp
      Classes/UI/PileView.cpp
+     Classes/UI/StatusBar.cpp
      )
 
 if(ANDROID)

@@ -355,6 +355,12 @@ void Battle::damageEnemy(Enemy& enemy, int base)
     const int dmg  = me.outgoingDamage(base);   // 玩家力量/虚弱
     const int lost = enemy.takeDamage(dmg);     // 敌人易伤/格挡
 
+    BattleEvent ev;
+    ev.type = BattleEvent::Type::ENEMY_HIT;
+    ev.enemyIndex = static_cast<int>(&enemy - enemyList.data());
+    ev.amount = lost;
+    _events.push_back(ev);
+
     CCLOG("[Battle] %s 对 %s 造成 %d（掉血 %d），剩 %d",
           me.name.c_str(), enemy.name.c_str(), dmg, lost, enemy.hp);
 }
@@ -367,6 +373,13 @@ void Battle::enemyAttack(Enemy& enemy, std::size_t target, int base)
 
     const int dmg  = enemy.outgoingDamage(base);  // 敌人力量/虚弱
     const int lost = c.takeDamage(dmg);           // 玩家易伤/格挡
+
+    BattleEvent ev;
+    ev.type = BattleEvent::Type::PLAYER_HIT;
+    ev.enemyIndex = static_cast<int>(&enemy - enemyList.data());
+    ev.playerIndex = static_cast<int>(target);
+    ev.amount = lost;
+    _events.push_back(ev);
 
     CCLOG("[Battle] %s 攻击 %s(#%u) %d（掉血 %d），HP %d/%d",
           enemy.name.c_str(), c.name.c_str(), c.uid, dmg, lost, c.hp, c.maxHp);

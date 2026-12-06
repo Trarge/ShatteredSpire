@@ -24,6 +24,20 @@ struct BattleResult{
 };
 
 /**
+ * 一次伤害事件。UI 靠它按顺序播放"敌人 A 打你 → 敌人 B 打你"。
+ * 只记录结果，不参与任何规则计算。
+ */
+struct BattleEvent
+{
+    enum class Type { ENEMY_HIT, PLAYER_HIT };
+
+    Type type = Type::PLAYER_HIT;
+    int  enemyIndex = -1;    // 相关敌人下标
+    int  playerIndex = -1;   // 相关玩家下标
+    int  amount = 0;         // 实际掉血量（0 表示被格挡）
+};
+
+/**
  * 单个玩家在战斗中的完整状态：角色数值 + 四个牌堆。
  * 每个玩家一副牌（draw/discard/exhaust/hand 都是独立的）。
  */
@@ -96,6 +110,10 @@ public:
     // 敌人当前意图（UI 画头顶的剑/盾/加号）；没有模板时返回 nullptr
     const EnemyAction* enemyIntent(std::size_t enemyIndex) const;
 
+    // 本次操作产生的伤害事件（按发生顺序），UI 用来逐段播放动画
+    const std::vector<BattleEvent>& events() const { return _events; }
+    void clearEvents() { _events.clear(); }
+
     int getEnergy() const;        // 当前玩家剩余能量
     int getPlayerBlock() const;   // 当前玩家格挡
     Phase getPhase() const;
@@ -121,6 +139,7 @@ private:
 
     std::vector<PlayerSlot> players;
     std::vector<Enemy> enemyList;
+    std::vector<BattleEvent> _events;   // 伤害事件流水，UI 用完自己 clear
 
     std::size_t currentPlayer = 0;   // 当前行动玩家（回合顺序）
     std::size_t localPlayer   = 0;   // 本地客户端对应的玩家（联机时由服务器指定）
