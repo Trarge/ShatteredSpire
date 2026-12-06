@@ -4,19 +4,19 @@
 // LanClient.h
 //
 // 文件职责：
-//   声明客户端连接、房间镜像和操作发送接口。
+//   表示连接Node.js中继服务器的Cocos WebSocket客户端。
 //
 // 需要声明：
-//   1. 通过房主 IP 和端口连接。
-//   2. 发送 HELLO、READY、LEAVE 和 GAME_MESSAGE。
-//   3. 接收 WELCOME、ROOM_STATE、START、REJECT 和 GAME_MESSAGE。
-//   4. 保存房主分配的本机 playerId。
-//   5. 保存房主下发的只读 RoomSnapshot 和联机模式。
-//   6. 检测房主断开和协议版本不匹配。
-//   7. 向上层产生房间更新、游戏开始、消息和错误事件。
+//   1. connect(serverUrl, playerName)。
+//   2. createRoom()和joinRoom(roomCode)。
+//   3. setReady/requestStart/leaveRoom。
+//   4. sendGameMessage。
+//   5. 保存playerId、roomCode和只读RoomSnapshot。
+//   6. 接收ROOM_STATE、START、REJECT和GAME_MESSAGE。
+//   7. 处理onOpen/onMessage/onClose/onError。
 //
 // 约束：
-//   - 客户端不能自行修改房间或战斗权威状态。
-//   - 客户端只发送操作意图，等待房主确认。
-//   - COOP_VS_CPU 和 PVP 的战斗初始化参数来自房主 START 消息。
+//   - Windows和Android共用同一套cocos2d::network::WebSocket代码。
+//   - 客户端不监听端口、不管理房间成员。
+//   - 客户端只发送操作意图，战斗结果等待房主广播。
 // ============================================================================
