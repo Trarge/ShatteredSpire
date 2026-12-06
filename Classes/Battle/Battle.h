@@ -1,4 +1,4 @@
-﻿#ifndef BATTLE_H
+#ifndef BATTLE_H
 #define BATTLE_H
 
 #include <vector>
@@ -80,6 +80,10 @@ public:
     std::size_t drawCountOf(std::size_t i) const;
     std::size_t discardCountOf(std::size_t i) const;
     std::size_t exhaustCountOf(std::size_t i) const;
+
+    // 牌堆内容（给「查看牌堆」用）。下标越界时返回空表。
+    const std::vector<CardInstance>& drawPileOf(std::size_t i) const;
+    const std::vector<CardInstance>& discardPileOf(std::size_t i) const;
 
     const std::vector<Enemy>& enemies() const;
     std::size_t characterCount() const;

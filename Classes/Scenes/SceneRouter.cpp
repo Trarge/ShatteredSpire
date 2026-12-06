@@ -3,6 +3,7 @@
 #include "Core/GameManager.h"
 #include "Scenes/MainMenuScene.h"
 #include "Scenes/BattleScene.h"
+#include "Scenes/RewardScene.h"
 
 USING_NS_CC;
 
@@ -13,7 +14,10 @@ Scene* SceneRouter::create(GameState state)
     case GameState::BATTLE:
         return BattleScene::createScene();
 
-    // TODO(UI): 选角 / 地图 / 奖励 / 结算 / 联机大厅做好后，在这里各加一行
+    case GameState::REWARD:
+        return RewardScene::createScene();
+
+    // TODO(UI): 选角 / 地图 / 结算 / 联机大厅做好后，在这里各加一行
     case GameState::MENU:
     default:
         return MainMenuScene::createScene();

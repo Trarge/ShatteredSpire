@@ -7,6 +7,7 @@
 #include "Enemy/EnemyDatabase.h"
 #include "Scenes/SceneRouter.h"
 #include "UI/CardView.h"
+#include "UI/PileView.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
@@ -100,7 +101,7 @@ void BattleScene::buildHud()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
 
-    // ---- 顶部：返回 + 回合 ----
+    // ---- 顶部：返回 + 回合 + 牌组 ----
     auto backLabel = Label::createWithSystemFont("← 返回菜单", Theme::font(), 20);
     backLabel->setColor(Theme::dim());
     auto backItem = MenuItemLabel::create(backLabel, CC_CALLBACK_1(BattleScene::onBack, this));
@@ -111,8 +112,19 @@ void BattleScene::buildHud()
     _turnLabel = Label::createWithSystemFont("", Theme::font(), 20);
     _turnLabel->setColor(Theme::dim());
     _turnLabel->setAnchorPoint(Vec2(1.0f, 0.5f));
-    _turnLabel->setPosition(origin.x + 920, origin.y + 606);
+    _turnLabel->setPosition(origin.x + 790, origin.y + 606);
     this->addChild(_turnLabel, 10);
+
+    const int deckCount = static_cast<int>(GameManager::getInstance().getRunState().local().deck.size());
+    auto deckLabel = Label::createWithSystemFont(
+        StringUtils::format("牌组 (%d)", deckCount), Theme::font(), 20);
+    deckLabel->setColor(Theme::text());
+    auto deckItem = MenuItemLabel::create(deckLabel, [this](Ref*) {
+        openCardPanel("牌组", GameManager::getInstance().getRunState().local().deck);
+    });
+    auto deckMenu = Menu::create(deckItem, nullptr);
+    deckMenu->setPosition(origin.x + 882, origin.y + 606);
+    this->addChild(deckMenu, 10);
 
     // ---- 玩家面板 ----
     _playerLabel = Label::createWithSystemFont("", Theme::font(), 24);
@@ -147,12 +159,31 @@ void BattleScene::buildHud()
     _intentLabel->setPosition(origin.x + 700, origin.y + 512);
     this->addChild(_intentLabel, 5);
 
-    // ---- 底部：牌堆 + 按钮 ----
-    _pileLabel = Label::createWithSystemFont("", Theme::font(), 20);
-    _pileLabel->setColor(Theme::dim());
-    _pileLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
-    _pileLabel->setPosition(origin.x + 40, origin.y + 40);
-    this->addChild(_pileLabel, 5);
+    // ---- 左下角：抽牌堆 ----
+    _drawPile = PileView::create("抽牌堆", Color3B(46, 66, 100), [this]() {
+        if (_battle)
+        {
+            openCardPanel("抽牌堆", _battle->drawPileOf(_battle->localIndex()));
+        }
+    });
+    _drawPile->setPosition(origin.x + 24, origin.y + 30);
+    this->addChild(_drawPile, 5);
+
+    // ---- 右下角：弃牌堆 ----
+    _discardPile = PileView::create("弃牌堆", Color3B(84, 70, 54), [this]() {
+        if (_battle)
+        {
+            openCardPanel("弃牌堆", _battle->discardPileOf(_battle->localIndex()));
+        }
+    });
+    _discardPile->setPosition(origin.x + 852, origin.y + 30);
+    this->addChild(_discardPile, 5);
+
+    // 消耗堆没有实体牌，只显示数字
+    _exhaustLabel = Label::createWithSystemFont("", Theme::font(), 16);
+    _exhaustLabel->setColor(Theme::dim());
+    _exhaustLabel->setPosition(origin.x + 480, origin.y + 24);
+    this->addChild(_exhaustLabel, 5);
 
     // ---- 手牌层（每次刷新整体重建，牌数少，开销可以忽略）----
     _handLayer = Node::create();
@@ -190,11 +221,12 @@ void BattleScene::buildHud()
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(enemyListener, enemyHit);
 
+    // ---- 结束回合（放在右侧中间，避开右下角的弃牌堆）----
     auto endLabel = Label::createWithSystemFont("结束回合", Theme::font(), 26);
     endLabel->setColor(Theme::gold());
     auto endItem = MenuItemLabel::create(endLabel, CC_CALLBACK_1(BattleScene::onEndTurn, this));
     auto endMenu = Menu::create(endItem, nullptr);
-    endMenu->setPosition(origin.x + 830, origin.y + 90);
+    endMenu->setPosition(origin.x + 862, origin.y + 300);
     endMenu->setTag(100);   // 结算后用来禁用
     this->addChild(endMenu, 10);
 
@@ -280,11 +312,11 @@ void BattleScene::refreshHud()
 
     // 牌堆
     const std::size_t local = _battle->localIndex();
-    _pileLabel->setString(StringUtils::format("抽牌堆 %d    弃牌堆 %d    消耗 %d    手牌 %d",
-        (int)_battle->drawCountOf(local),
-        (int)_battle->discardCountOf(local),
-        (int)_battle->exhaustCountOf(local),
-        (int)_battle->handCountOf(local)));
+    _drawPile->setCount(static_cast<int>(_battle->drawCountOf(local)));
+    _discardPile->setCount(static_cast<int>(_battle->discardCountOf(local)));
+    _exhaustLabel->setString(StringUtils::format("消耗 %d  ·  手牌 %d",
+        static_cast<int>(_battle->exhaustCountOf(local)),
+        static_cast<int>(_battle->handCountOf(local))));
 
     _turnLabel->setString(StringUtils::format("第 %d 回合", _battle->getTurn()));
 
@@ -302,6 +334,16 @@ void BattleScene::refreshHud()
             {
                 m->setEnabled(false);   // 结算后不能再结束回合
             }
+        }
+
+        // 胜利：停留 1.2 秒让玩家看清最后一击，然后进奖励结算界面
+        if (win && !_rewardScheduled)
+        {
+            _rewardScheduled = true;
+            this->runAction(Sequence::create(
+                DelayTime::create(1.2f),
+                CallFunc::create([]() { SceneRouter::goTo(GameState::REWARD); }),
+                nullptr));
         }
     }
 
@@ -362,6 +404,169 @@ void BattleScene::rebuildHand()
     }
 }
 
+// ---------------------------------------------------------------------------
+// 牌组 / 牌堆查看浮层
+// ---------------------------------------------------------------------------
+void BattleScene::setPanelInteractive(bool enabled)
+{
+    // 关键：隐藏的节点仍然会接收触摸事件，必须显式开关监听，
+    // 否则关闭面板后全屏遮罩会继续吞掉所有鼠标点击。
+    if (_panelMaskListener != nullptr)
+    {
+        _panelMaskListener->setEnabled(enabled);
+    }
+    if (_panelBodyListener != nullptr)
+    {
+        _panelBodyListener->setEnabled(enabled);
+    }
+    if (_panelCloseMenu != nullptr)
+    {
+        _panelCloseMenu->setEnabled(enabled);
+    }
+    for (CardView* card : _panelCards)
+    {
+        if (card != nullptr)
+        {
+            card->setTouchEnabled(enabled);
+        }
+    }
+}
+
+void BattleScene::closeCardPanel()
+{
+    _panelOpen = false;
+
+    if (_cardPanel == nullptr)
+    {
+        return;
+    }
+
+    _cardPanel->setVisible(false);
+    setPanelInteractive(false);
+}
+
+void BattleScene::openCardPanel(const std::string& title,
+                                const std::vector<CardInstance>& cards)
+{
+    // 每次打开都重建：牌组/牌堆内容会变，重建比增量更新简单可靠。
+    // 重建前先把旧浮层的监听摘干净，避免悬空指针。
+    closeCardPanel();
+    if (_cardPanel != nullptr)
+    {
+        _panelMaskListener = nullptr;
+        _panelBodyListener = nullptr;
+        _panelCloseMenu = nullptr;
+        _panelCards.clear();
+        _cardPanel->removeFromParent();
+        _cardPanel = nullptr;
+    }
+
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    _cardPanel = Node::create();
+    _cardPanel->setPosition(origin);
+    this->addChild(_cardPanel, 30);
+
+    // 半透明遮罩：点空白处关闭
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 180), 960, 640);
+    _cardPanel->addChild(mask, 0);
+
+    auto maskListener = EventListenerTouchOneByOne::create();
+    maskListener->setSwallowTouches(true);
+    maskListener->onTouchBegan = [this](Touch*, Event*) {
+        closeCardPanel();
+        return true;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
+    _panelMaskListener = maskListener;
+
+    // 面板本体：只吞面板范围内的点击，范围外放行给遮罩，否则点外面关不掉
+    auto panel = LayerColor::create(Color4B(Theme::panel()), 820, 520);
+    panel->setPosition(70, 60);
+    _cardPanel->addChild(panel, 1);
+
+    auto panelListener = EventListenerTouchOneByOne::create();
+    panelListener->setSwallowTouches(true);
+    panelListener->onTouchBegan = [panel](Touch* touch, Event*) {
+        const Vec2 local = panel->convertToNodeSpace(touch->getLocation());
+        const Size size = panel->getContentSize();
+        return local.x >= 0 && local.y >= 0 && local.x <= size.width && local.y <= size.height;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(panelListener, panel);
+    _panelBodyListener = panelListener;
+
+    // 标题
+    auto titleLabel = Label::createWithSystemFont(
+        StringUtils::format("%s  %d 张", title.c_str(), static_cast<int>(cards.size())),
+        Theme::font(), 24);
+    titleLabel->setColor(Theme::gold());
+    titleLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
+    titleLabel->setPosition(100, 552);
+    _cardPanel->addChild(titleLabel, 2);
+
+    // 关闭按钮
+    auto closeLabel = Label::createWithSystemFont("关闭 ✕", Theme::font(), 20);
+    closeLabel->setColor(Theme::dim());
+    auto closeItem = MenuItemLabel::create(closeLabel, [this](Ref*) { closeCardPanel(); });
+    auto closeMenu = Menu::create(closeItem, nullptr);
+    closeMenu->setPosition(830, 552);
+    _cardPanel->addChild(closeMenu, 2);
+    _panelCloseMenu = closeMenu;
+
+    // 卡牌网格：5 列 × 最多 3 行，缩放 0.8 才放得下
+    const int perRow = 5;
+    const int maxShown = 15;
+    const float cardScale = 0.8f;
+    const float spacingX = 108.0f;
+    const float spacingY = 150.0f;
+    const float rowWidth = spacingX * (perRow - 1) + CardView::kWidth * cardScale;
+    const float startX = 70.0f + (820.0f - rowWidth) * 0.5f;
+    const float topY = 380.0f;
+
+    const int total = static_cast<int>(cards.size());
+    for (int i = 0; i < total && i < maxShown; ++i)
+    {
+        const CardInstance& inst = cards[static_cast<std::size_t>(i)];
+        const CardDef* def = CardDatabase::instance().find(inst.defId);
+        if (def == nullptr)
+        {
+            continue;
+        }
+
+        // 展示用：点击不做任何事
+        CardView* card = CardView::create(inst, *def, []() {});
+        if (card == nullptr)
+        {
+            continue;
+        }
+
+        const int row = i / perRow;
+        const int col = i % perRow;
+        card->setScale(cardScale);
+        card->setHomePosition(Vec2(startX + spacingX * col, topY - spacingY * row));
+        _cardPanel->addChild(card, 3);
+        _panelCards.push_back(card);
+    }
+
+    // 超过 15 张时的提示（后续换成滚动列表）
+    if (total > maxShown)
+    {
+        auto more = Label::createWithSystemFont(
+            StringUtils::format("共 %d 张，当前只显示前 %d 张", total, maxShown),
+            Theme::font(), 16);
+        more->setColor(Theme::dim());
+        more->setPosition(480, 74);
+        _cardPanel->addChild(more, 2);
+    }
+
+    _panelOpen = true;
+    _cardPanel->setVisible(true);
+    setPanelInteractive(true);
+}
+
+// ---------------------------------------------------------------------------
+// 出牌
+// ---------------------------------------------------------------------------
 void BattleScene::onCardClicked(int handIndex)
 {
     if (!_battle || _battle->finished())
@@ -495,6 +700,24 @@ void BattleScene::onBack(Ref* sender)
 void BattleScene::onKeyPressed(EventKeyboard::KeyCode code, Event* event)
 {
     CC_UNUSED_PARAM(event);
+
+    // 浮层打开时：Esc / D 关闭，其余按键不响应，避免误操作
+    if (_panelOpen)
+    {
+        if (code == EventKeyboard::KeyCode::KEY_ESCAPE ||
+            code == EventKeyboard::KeyCode::KEY_D)
+        {
+            closeCardPanel();
+        }
+        return;
+    }
+
+    // D：打开牌组
+    if (code == EventKeyboard::KeyCode::KEY_D)
+    {
+        openCardPanel("牌组", GameManager::getInstance().getRunState().local().deck);
+        return;
+    }
 
     // Esc：先取消选牌，没选牌才返回菜单
     if (code == EventKeyboard::KeyCode::KEY_ESCAPE)

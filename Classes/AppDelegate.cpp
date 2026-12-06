@@ -1,4 +1,4 @@
-﻿#include "AppDelegate.h"
+#include "AppDelegate.h"
 #include "Scenes/MainMenuScene.h"
 #include "Card/CardDatabase.h"
 #include "Enemy/EnemyDatabase.h"
@@ -35,15 +35,15 @@ bool AppDelegate::applicationDidFinishLaunching()
     if (!glview)
     {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
-        glview = GLViewImpl::createWithRect("ShatteredSpire",
+        glview = GLViewImpl::createWithRect("杀戮尖塔",
                                             cocos2d::Rect(0, 0, designResolutionSize.width, designResolutionSize.height));
 #else
-        glview = GLViewImpl::create("ShatteredSpire");
+        glview = GLViewImpl::create("杀戮尖塔");
 #endif
         director->setOpenGLView(glview);
     }
 
-    director->setDisplayStats(true);
+    director->setDisplayStats(false);   // 关闭左下角调试信息，避免压住牌堆 UI
     director->setAnimationInterval(1.0f / 120);
 
     glview->setDesignResolutionSize(designResolutionSize.width, designResolutionSize.height,

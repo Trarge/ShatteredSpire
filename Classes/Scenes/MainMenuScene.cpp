@@ -31,12 +31,12 @@ bool MainMenuScene::init()
     this->addChild(bg, -1);
 
     // 标题
-    auto title = Label::createWithSystemFont("破碎尖塔", Theme::font(), 72);
+    auto title = Label::createWithSystemFont("杀戮尖塔", Theme::font(), 72);
     title->setColor(Theme::gold());
     title->setPosition(center.x, center.y + 150);
     this->addChild(title, 1);
 
-    auto subtitle = Label::createWithSystemFont("SHATTERED SPIRE", Theme::font(), 22);
+    auto subtitle = Label::createWithSystemFont("SLAY THE SPIRE", Theme::font(), 22);
     subtitle->setColor(Theme::dim());
     subtitle->setPosition(center.x, center.y + 92);
     this->addChild(subtitle, 1);

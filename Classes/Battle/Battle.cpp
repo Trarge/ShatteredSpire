@@ -1,4 +1,4 @@
-﻿#include "Battle.h"
+#include "Battle.h"
 #include "Enemy/EnemyDatabase.h"
 #include <cocos2d.h>
 #include <algorithm>
@@ -121,6 +121,16 @@ std::size_t Battle::discardCountOf(std::size_t i) const {
 
 std::size_t Battle::exhaustCountOf(std::size_t i) const {
     return (i < players.size()) ? players[i].exhaust.size() : 0;
+}
+
+const std::vector<CardInstance>& Battle::drawPileOf(std::size_t i) const {
+    static const std::vector<CardInstance> kEmpty;
+    return (i < players.size()) ? players[i].draw : kEmpty;
+}
+
+const std::vector<CardInstance>& Battle::discardPileOf(std::size_t i) const {
+    static const std::vector<CardInstance> kEmpty;
+    return (i < players.size()) ? players[i].discard : kEmpty;
 }
 
 const std::vector<Enemy>& Battle::enemies() const { return enemyList; }

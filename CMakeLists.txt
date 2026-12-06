@@ -118,8 +118,10 @@ list(APPEND GAME_HEADER
      Classes/Scenes/BattleScene.h
      Classes/Scenes/LanLobbyScene.h
      Classes/Scenes/MainMenuScene.h
+     Classes/Scenes/RewardScene.h
      Classes/Scenes/SceneRouter.h
      Classes/UI/CardView.h
+     Classes/UI/PileView.h
      Classes/UI/Theme.h
      )
 
@@ -138,8 +140,10 @@ list(APPEND GAME_SOURCE
      Classes/Scenes/BattleScene.cpp
      Classes/Scenes/LanLobbyScene.cpp
      Classes/Scenes/MainMenuScene.cpp
+     Classes/Scenes/RewardScene.cpp
      Classes/Scenes/SceneRouter.cpp
      Classes/UI/CardView.cpp
+     Classes/UI/PileView.cpp
      )
 
 if(ANDROID)
