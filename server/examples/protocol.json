@@ -1,8 +1,64 @@
 {
-  "说明": "ShatteredSpire联机消息示例。每条消息都包含type和fields两个字段。true写成1，false写成0，其他数字也使用字符串。",
+  "说明": "ShatteredSpire联机消息示例。房间消息使用type和fields；战斗消息使用type和结构化payload。",
   "服务器地址示例": "ws://127.0.0.1:34567",
   "最多玩家数": 5,
   "当前模式": "多人合作对抗一个CPU",
+  "多效果战斗消息标准": {
+    "客户端操作消息": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "PLAY_CARD或END_TURN",
+        "sequence": "客户端递增操作序号",
+        "handIndex": "出牌时的手牌下标",
+        "target": {
+          "side": "PLAYER或ENEMY",
+          "index": "目标玩家或敌人下标"
+        }
+      }
+    },
+    "Node转发给房主": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": "Node添加的发送者编号",
+      "payload": "保留客户端payload"
+    },
+    "房主返回多效果结果": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "PLAY_CARD_RESULT",
+        "sequence": "与请求相同的序号",
+        "success": true,
+        "events": "按实际执行顺序排列的事件数组",
+        "snapshot": "操作完成后的公开状态"
+      }
+    },
+    "实际事件类型": [
+      "CARD_PLAYED",
+      "DAMAGE",
+      "BLOCK",
+      "DRAW",
+      "GAIN_ENERGY",
+      "APPLY_STATUS",
+      "HEAL",
+      "POISON_TICK",
+      "TURN_CHANGED",
+      "GAME_ENDED"
+    ],
+    "事件说明": {
+      "CARD_PLAYED": "哪名玩家打出了哪张牌",
+      "DAMAGE": "实际造成的伤害；可使用target表示PLAYER或ENEMY",
+      "BLOCK": "实际获得的格挡",
+      "DRAW": "抽牌数量；不广播抽到的具体卡牌",
+      "GAIN_ENERGY": "获得的能量",
+      "APPLY_STATUS": "施加的状态类型和层数",
+      "HEAL": "实际恢复的生命",
+      "POISON_TICK": "中毒结算造成的生命损失",
+      "TURN_CHANGED": "行动玩家或阶段变化",
+      "GAME_ENDED": "战斗结果"
+    },
+    "私有手牌通过": "GAME_MESSAGE_TO",
+    "私有消息规则": "房主发送，Node校验发送者为房主，并只转发给targetPlayerId"
+  },
   "示例流程": [
     {
       "步骤": 1,
@@ -165,45 +221,129 @@
       "步骤": 10,
       "名称": "客户端打出第3张手牌",
       "方向": "客户端 → 服务器 → 房主",
-      "字段含义": [
-        "发送者玩家编号，由服务器添加",
-        "战斗动作",
-        "手牌下标",
-        "目标下标"
-      ],
-      "说明": "客户端发送时不需要包含发送者编号，服务器会自动添加。",
+      "说明": "客户端只发送打牌意图，不发送卡牌效果；Node会添加senderPlayerId。",
       "消息": {
         "type": "GAME_MESSAGE",
-        "fields": [
-          "1",
-          "PLAY_CARD",
-          "3",
-          "0"
-        ]
+        "senderPlayerId": 1,
+        "payload": {
+          "action": "PLAY_CARD",
+          "sequence": 17,
+          "handIndex": 3,
+          "target": {
+            "side": "ENEMY",
+            "index": 0
+          }
+        }
       }
     },
     {
       "步骤": 11,
-      "名称": "房主广播战斗事件",
+      "名称": "房主广播多效果战斗结果",
       "方向": "房主 → 服务器 → 其他玩家",
-      "字段含义": [
-        "发送者玩家编号，房主固定为0",
-        "战斗消息类型",
-        "事件名称",
-        "事件数值"
-      ],
+      "说明": "以毒刃为例，房主执行DAMAGE和APPLY_STATUS两个效果；events数组长度就是实际事件数量。",
       "消息": {
         "type": "GAME_MESSAGE",
-        "fields": [
-          "0",
-          "EVENT",
-          "DAMAGE",
-          "7"
-        ]
+        "senderPlayerId": 0,
+        "payload": {
+          "action": "PLAY_CARD_RESULT",
+          "sequence": 17,
+          "success": true,
+          "events": [
+            {
+              "eventIndex": 0,
+              "type": "CARD_PLAYED",
+              "playerId": 1,
+              "cardId": "poison_blade",
+              "upgraded": false
+            },
+            {
+              "eventIndex": 1,
+              "type": "DAMAGE",
+              "target": {
+                "side": "ENEMY",
+                "index": 0
+              },
+              "amount": 4
+            },
+            {
+              "eventIndex": 2,
+              "type": "APPLY_STATUS",
+              "target": {
+                "side": "ENEMY",
+                "index": 0
+              },
+              "status": "POISON",
+              "stacks": 3
+            }
+          ],
+          "snapshot": {
+            "phase": "PLAYER",
+            "activePlayerId": 1,
+            "turn": 4
+          }
+        }
       }
     },
     {
       "步骤": 12,
+      "名称": "房主发送私有手牌",
+      "方向": "房主 → 服务器 → 指定玩家",
+      "说明": "GAME_MESSAGE_TO必须由房主发送，Node只转发给targetPlayerId。",
+      "消息": {
+        "type": "GAME_MESSAGE_TO",
+        "targetPlayerId": 1,
+        "senderPlayerId": 0,
+        "payload": {
+          "action": "HAND_STATE",
+          "sequence": 18,
+          "hand": [
+            { "cardId": "strike", "upgraded": false },
+            { "cardId": "defend", "upgraded": true }
+          ],
+          "drawCount": 7,
+          "discardCount": 3,
+          "exhaustCount": 1
+        }
+      }
+    },
+    {
+      "步骤": 13,
+      "名称": "DRAW和GAIN_ENERGY示例",
+      "方向": "房主 → 服务器 → 房间",
+      "说明": "以肾上腺素为例，events中分别记录抽牌和获得能量；具体抽到的牌只通过私有HAND_STATE发送。",
+      "消息": {
+        "type": "GAME_MESSAGE",
+        "senderPlayerId": 0,
+        "payload": {
+          "action": "PLAY_CARD_RESULT",
+          "sequence": 19,
+          "success": true,
+          "events": [
+            {
+              "eventIndex": 0,
+              "type": "CARD_PLAYED",
+              "playerId": 1,
+              "cardId": "adrenaline",
+              "upgraded": false
+            },
+            {
+              "eventIndex": 1,
+              "type": "DRAW",
+              "playerId": 1,
+              "amount": 1
+            },
+            {
+              "eventIndex": 2,
+              "type": "GAIN_ENERGY",
+              "playerId": 1,
+              "amount": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "步骤": 14,
       "名称": "操作被拒绝",
       "方向": "服务器 → 客户端",
       "字段含义": [
@@ -219,7 +359,7 @@
       }
     },
     {
-      "步骤": 13,
+      "步骤": 15,
       "名称": "离开房间",
       "方向": "客户端 → 服务器",
       "字段含义": [],
@@ -229,7 +369,7 @@
       }
     },
     {
-      "步骤": 14,
+      "步骤": 16,
       "名称": "离开房间成功",
       "方向": "服务器 → 客户端",
       "字段含义": [],
