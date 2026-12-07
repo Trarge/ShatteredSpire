@@ -130,6 +130,7 @@ list(APPEND GAME_HEADER
      Classes/UI/CharacterView.h
      Classes/UI/PileView.h
      Classes/UI/StatusBar.h
+     Classes/UI/TopBar.h
      Classes/UI/Theme.h
      )
 
@@ -158,6 +159,7 @@ list(APPEND GAME_SOURCE
      Classes/UI/CharacterView.cpp
      Classes/UI/PileView.cpp
      Classes/UI/StatusBar.cpp
+     Classes/UI/TopBar.cpp
      )
 
 if(ANDROID)
