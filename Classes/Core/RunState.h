@@ -4,9 +4,11 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Card/CardInstance.h"
+#include "Relic/RelicInstance.h"
 
 // ---------------------------------------------------------------
 // 单个玩家在整个 run 中的数据（不含一关之内的临时状态，如力量/格挡）
@@ -20,9 +22,26 @@ struct PlayerRunState
     int money = 0;
 
     std::vector<CardInstance> deck;        // 这个玩家的牌组（每人一副）
-    // std::vector<RelicInstance> relics;  // 以后加
+    std::vector<RelicInstance> relics;
+
+    bool hasRelic(const RelicId& id) const;
 
     bool isDead() const { return maxHp > 0 && hp <= 0; }
+};
+
+struct RelicReward
+{
+    std::uint32_t playerUid;
+    RelicId relicId;
+};
+
+enum class RelicRewardResult
+{
+    GRANTED,
+    UNKNOWN_PLAYER,
+    UNKNOWN_RELIC,
+    ALREADY_OWNED,
+    DUPLICATE_IN_BATCH
 };
 
 // ---------------------------------------------------------------
@@ -58,6 +77,9 @@ struct RunState
         floor = 1;
         seed  = newseed;
     }
+
+    // 传入同一次奖励的全部发放项。校验失败时，所有玩家的遗物保持原样。
+    RelicRewardResult grantRelicRewards(const std::vector<RelicReward>& rewards);
 
     std::size_t playerCount() const { return players.size(); }
 
