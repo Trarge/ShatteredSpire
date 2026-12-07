@@ -1,0 +1,68 @@
+[
+    {
+        "uid": "ic_wound",
+        "name": "伤口",
+        "description": "（状态牌，无法打出）",
+        "type": "STATUS",
+        "rarity": "BASIC",
+        "target": "NONE",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "引擎暂无「不可打出」标记，打出无效果"
+    },
+    {
+        "uid": "ic_dazed",
+        "name": "眩晕",
+        "description": "（状态牌，无法打出）",
+        "type": "STATUS",
+        "rarity": "BASIC",
+        "target": "NONE",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "引擎暂无「不可打出」标记，打出无效果"
+    },
+    {
+        "uid": "ic_burn",
+        "name": "燃烧",
+        "description": "（状态牌，无法打出）",
+        "type": "STATUS",
+        "rarity": "BASIC",
+        "target": "NONE",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "引擎暂无「不可打出」标记，打出无效果"
+    }
+]

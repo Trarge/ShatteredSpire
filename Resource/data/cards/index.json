@@ -1,6 +1,24 @@
 {
     "files": [
-        { "path": "ch1_cards.json", "pool": "ironclad" },
-        { "path": "ironclad_full.json", "pool": "ironclad" }
+        {
+            "path": "ironclad.json",
+            "pool": "ironclad"
+        },
+        {
+            "path": "silent.json",
+            "pool": "silent"
+        },
+        {
+            "path": "colorless.json",
+            "pool": "colorless"
+        },
+        {
+            "path": "curses.json",
+            "pool": "curse"
+        },
+        {
+            "path": "status.json",
+            "pool": "status"
+        }
     ]
 }

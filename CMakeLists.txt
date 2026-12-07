@@ -101,6 +101,7 @@ list(APPEND GAME_HEADER
      Classes/Card/CardInstance.h
      Classes/Card/Deck.h
      Classes/Enemy/EnemyDatabase.h
+     Classes/Rules/PowerHooks.h
      Classes/Enemy/EnemyDef.h
      Classes/Core/GameManager.h
      Classes/Core/GameState.h
@@ -134,6 +135,7 @@ list(APPEND GAME_SOURCE
      Classes/Card/CardDatabase.cpp
      Classes/Card/Deck.cpp
      Classes/Enemy/EnemyDatabase.cpp
+     Classes/Rules/PowerHooks.cpp
      Classes/Network/MessageCodec.cpp
      Classes/Network/DirectTcpTransport.cpp
      Classes/Network/LanServer.cpp

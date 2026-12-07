@@ -9,7 +9,7 @@ import io
 
 
 def E(t, v=0, vu=-1, times=1, target=None, status=None, duration=0,
-      valueFrom=None, attribute=None):
+      valueFrom=None, attribute=None, pile=None, times_from_x=False):
     e = {"type": t, "value": v, "valueUpgraded": vu, "times": times}
     if target:
         e["target"] = target
@@ -21,12 +21,17 @@ def E(t, v=0, vu=-1, times=1, target=None, status=None, duration=0,
         e["valueFrom"] = valueFrom
     if attribute:
         e["attribute"] = attribute
+    if pile:
+        e["pile"] = pile
+    if times_from_x:
+        e["timesFromX"] = True
     return e
 
 
 
 def card(uid, name, typ, rarity, target, cost, desc, effects,
-         cost_up=-1, exhaust=False, ethereal=False, can_up=True, note=None):
+         cost_up=-1, exhaust=False, ethereal=False, can_up=True, note=None,
+         x_cost=False):
     d = {
         "uid": uid,
         "name": name,
@@ -41,6 +46,8 @@ def card(uid, name, typ, rarity, target, cost, desc, effects,
         "canUpgrade": can_up,
         "effects": effects,
     }
+    if x_cost:
+        d["xCost"] = True
     if note:
         d["note"] = note
     return d
@@ -298,6 +305,125 @@ CARDS += [
 ]
 
 
+
+# ---------------- 新机制回填 ----------------
+# 持续型能力 / 消耗手牌 / 生成卡牌 / X 费 / 翻倍
+
+# 状态牌（由 ADD_CARD 生成；引擎暂无「不可打出」标记）
+CARDS += [
+    card("ic_wound", "伤口", "STATUS", "BASIC", "NONE", 0, "（状态牌，无法打出）",
+         [E("BLOCK", 0)], note="引擎暂无「不可打出」标记，打出无效果"),
+    card("ic_dazed", "眩晕", "STATUS", "BASIC", "NONE", 0, "（状态牌，无法打出）",
+         [E("BLOCK", 0)], note="引擎暂无「不可打出」标记，打出无效果"),
+    card("ic_burn", "燃烧", "STATUS", "BASIC", "NONE", 0, "（状态牌，无法打出）",
+         [E("BLOCK", 0)], note="引擎暂无「不可打出」标记，打出无效果"),
+]
+
+
+def _replace(c):
+    for i, x in enumerate(CARDS):
+        if x["uid"] == c["uid"]:
+            CARDS[i] = c
+            return
+    CARDS.append(c)
+
+
+# —— 持续型能力（POWER 牌，靠 Battle 的触发点生效）——
+_replace(card("ic_combust", "自燃", "POWER", "UNCOMMON", "SELF", 1,
+              "每回合结束时失去 1 点生命，对所有敌人造成 {0} 点伤害。",
+              [E("GRANT_POWER", 5, 7, attribute="combust")]))
+_replace(card("ic_dark_embrace", "黑暗之拥", "POWER", "UNCOMMON", "SELF", 2,
+              "每当一张牌被消耗，抽 {0} 张牌。",
+              [E("GRANT_POWER", 1, 2, attribute="dark_embrace")]))
+_replace(card("ic_evolve", "进化", "POWER", "UNCOMMON", "SELF", 1,
+              "每当抽到状态牌，抽 {0} 张牌。",
+              [E("GRANT_POWER", 1, 2, attribute="evolve")]))
+_replace(card("ic_feel_no_pain", "无痛", "POWER", "UNCOMMON", "SELF", 1,
+              "每当一张牌被消耗，获得 {0} 点格挡。",
+              [E("GRANT_POWER", 3, 4, attribute="feel_no_pain")]))
+_replace(card("ic_fire_breathing", "火焰吐息", "POWER", "UNCOMMON", "SELF", 1,
+              "每当抽到状态牌，对所有敌人造成 {0} 点伤害。",
+              [E("GRANT_POWER", 6, 10, attribute="fire_breathing")]))
+_replace(card("ic_metallicize", "金属化", "POWER", "UNCOMMON", "SELF", 1,
+              "回合结束时获得 {0} 点格挡。",
+              [E("GRANT_POWER", 3, 4, attribute="metallicize")]))
+_replace(card("ic_rage", "暴怒", "POWER", "UNCOMMON", "SELF", 0,
+              "本回合每当打出攻击牌，获得 {0} 点格挡。",
+              [E("GRANT_POWER", 3, 5, attribute="rage")],
+              note="能力在回合结束后清除（原版只持续本回合）"))
+_replace(card("ic_rupture", "破裂", "POWER", "UNCOMMON", "SELF", 1,
+              "每当失去生命，获得 {0} 点力量。",
+              [E("GRANT_POWER", 1, 2, attribute="rupture")]))
+_replace(card("ic_barricade", "壁垒", "POWER", "RARE", "SELF", 3, cost_up=2,
+              desc="格挡不再在回合结束时消失。",
+              effects=[E("GRANT_POWER", 1, 1, attribute="barricade")]))
+_replace(card("ic_berserk", "狂暴", "POWER", "RARE", "SELF", 0,
+              "每回合开始获得 2 点能量和 1 层易伤。",
+              [E("GRANT_POWER", 1, 1, attribute="berserk")]))
+_replace(card("ic_brutality", "残忍", "POWER", "RARE", "SELF", 0,
+              "每回合开始失去 1 点生命并抽 {0} 张牌。",
+              [E("GRANT_POWER", 1, 1, attribute="brutality")]))
+_replace(card("ic_corruption", "腐化", "POWER", "RARE", "SELF", 3, cost_up=2,
+              desc="技能牌费用变为 0，打出后消耗。",
+              effects=[E("GRANT_POWER", 1, 1, attribute="corruption")]))
+_replace(card("ic_demon_form", "恶魔形态", "POWER", "RARE", "SELF", 3, cost_up=2,
+              desc="每回合开始获得 {0} 点力量。",
+              effects=[E("GRANT_POWER", 2, 3, attribute="demon_form")]))
+_replace(card("ic_juggernaut", "主宰", "POWER", "RARE", "SELF", 2,
+              "每当获得格挡，对随机敌人造成 {0} 点伤害。",
+              [E("GRANT_POWER", 5, 7, attribute="juggernaut")]))
+
+# —— 消耗手牌 ——
+_replace(card("ic_true_grit", "真正的勇气", "SKILL", "COMMON", "SELF", 1,
+              "获得 {0} 点格挡，消耗一张手牌。",
+              [E("BLOCK", 7, 9), E("EXHAUST_HAND", 1, 1, attribute="ALL")],
+              note="原版随机消耗，这里按手牌顺序取第一张"))
+_replace(card("ic_burning_pact", "燃烧契约", "SKILL", "UNCOMMON", "SELF", 1,
+              "消耗一张手牌，抽 {0} 张牌。",
+              [E("EXHAUST_HAND", 1, 1, attribute="ALL"), E("DRAW", 2, 3)]))
+_replace(card("ic_second_wind", "再生", "SKILL", "UNCOMMON", "SELF", 1,
+              "消耗所有非攻击牌，每张获得 {0} 点格挡。",
+              [E("EXHAUST_HAND", 5, 7, attribute="NON_ATTACK", valueFrom="BLOCK_PER_CARD")]))
+_replace(card("ic_sever_soul", "断魂", "ATTACK", "UNCOMMON", "SINGLE_ENEMY", 2,
+              "消耗所有非攻击牌，造成 {0} 点伤害。",
+              [E("EXHAUST_HAND", 0, 0, attribute="NON_ATTACK"), E("DAMAGE", 16, 22)]))
+_replace(card("ic_fiend_fire", "恶魔之火", "ATTACK", "RARE", "SINGLE_ENEMY", 2,
+              "消耗整手牌，每张造成 {0} 点伤害。",
+              [E("EXHAUST_HAND", 7, 10, attribute="ALL", valueFrom="DAMAGE_PER_CARD")],
+              note="原版先消耗整手牌再按张数造成伤害（同一效果内完成）"))
+
+# —— 生成卡牌 ——
+_replace(card("ic_anger", "愤怒", "ATTACK", "COMMON", "SINGLE_ENEMY", 1, cost_up=0,
+              desc="造成 {0} 点伤害，将本牌的一张复制加入弃牌堆。",
+              effects=[E("DAMAGE", 6, 8), E("ADD_CARD", 0, -1, attribute="$SELF", pile="DISCARD")]))
+_replace(card("ic_wild_strike", "狂野打击", "ATTACK", "COMMON", "SINGLE_ENEMY", 1,
+              "造成 {0} 点伤害，将一张「伤口」加入弃牌堆。",
+              [E("DAMAGE", 12, 17), E("ADD_CARD", 0, -1, attribute="ic_wound", pile="DISCARD")]))
+_replace(card("ic_reckless_charge", "鲁莽冲锋", "ATTACK", "UNCOMMON", "SINGLE_ENEMY", 0,
+              "造成 {0} 点伤害，将一张「眩晕」加入抽牌堆。",
+              [E("DAMAGE", 7, 10), E("ADD_CARD", 0, -1, attribute="ic_dazed", pile="DRAW")]))
+_replace(card("ic_immolate", "献祭", "ATTACK", "RARE", "ALL_ENEMY", 2,
+              "对所有敌人造成 {0} 点伤害，将一张「燃烧」加入弃牌堆。",
+              [E("DAMAGE", 21, 28, target="ALL_ENEMY"),
+               E("ADD_CARD", 0, -1, attribute="ic_burn", pile="DISCARD")]))
+
+# —— X 费 ——
+_replace(card("ic_whirlwind", "旋风斩", "ATTACK", "UNCOMMON", "ALL_ENEMY", -1,
+              "消耗全部能量，对所有敌人造成 {0} 点伤害 X 次。",
+              [E("DAMAGE", 5, 8, target="ALL_ENEMY", times_from_x=True)],
+              x_cost=True))
+
+# —— 翻倍 / 力量倍率 ——
+_replace(card("ic_entrench", "坚守", "SKILL", "UNCOMMON", "SELF", 2, cost_up=1,
+              desc="格挡翻倍。", effects=[E("DOUBLE", 0, -1, attribute="BLOCK")]))
+_replace(card("ic_limit_break", "突破极限", "SKILL", "RARE", "SELF", 1, cost_up=0,
+              desc="力量翻倍。", effects=[E("DOUBLE", 0, -1, attribute="STRENGTH")],
+              exhaust=True))
+_replace(card("ic_heavy_blade", "重刃", "ATTACK", "COMMON", "SINGLE_ENEMY", 2,
+              "造成 {0} 点伤害，力量按 3 倍计算。",
+              [E("DAMAGE", 14, 18, valueFrom="STRENGTH_X_TIMES", times=3)],
+              note="升级只提升基础伤害，倍率仍是 3 倍"))
+
 # 与 ch1_cards.json 重复的牌（已有同名/同效果卡），这里跳过，避免卡池出现两份
 SKIP_UIDS = {
     "ic_strike", "ic_defend", "ic_bash", "ic_cleave", "ic_twin_strike",
@@ -306,11 +432,28 @@ SKIP_UIDS = {
 CARDS = [c for c in CARDS if c["uid"] not in SKIP_UIDS]
 
 def main():
-    out = os.path.join("Resource", "data", "cards", "ironclad_full.json")
-    body = json.dumps(CARDS, ensure_ascii=False, indent=4)
-    with io.open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(body + "\n")
-    print("wrote %s : %d cards" % (out, len(CARDS)))
+    base = os.path.join("Resource", "data", "cards")
+    managed = {c["uid"] for c in CARDS}
+
+    def load(name):
+        p = os.path.join(base, name)
+        if not os.path.exists(p):
+            return []
+        with io.open(p, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    # 手写卡（打击/防御/重击…）不归生成器管理，原样保留
+    existing_iron   = [c for c in load("ironclad.json") if c["uid"] not in managed]
+    existing_status = [c for c in load("status.json")   if c["uid"] not in managed]
+
+    iron   = existing_iron   + [c for c in CARDS if c["type"] not in ("STATUS", "CURSE")]
+    status = existing_status + [c for c in CARDS if c["type"] in ("STATUS", "CURSE")]
+
+    for name, cards in (("ironclad.json", iron), ("status.json", status)):
+        p = os.path.join(base, name)
+        with io.open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(cards, ensure_ascii=False, indent=4) + "\n")
+        print("wrote %-40s %3d cards" % (p, len(cards)))
 
 
 if __name__ == "__main__":

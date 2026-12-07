@@ -1,0 +1,22 @@
+[
+    {
+        "uid": "glass_orb",
+        "name": "玻璃球",
+        "description": "造成等于当前成长值的伤害（首次 5 点，每打出一次永久 +5），然后把这张牌交给队友。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "pool": "colorless",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": 0,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            { "type": "DAMAGE", "value": 5, "valueUpgraded": 5, "valueFrom": "CARD_BONUS", "times": 1 },
+            { "type": "GROW", "value": 5, "valueUpgraded": 5 },
+            { "type": "DELIVER", "value": -1, "valueUpgraded": -1 }
+        ],
+        "note": "成长值按卡牌实例 uid 记在 RunState.cardBonus，跨战斗保留；交给队友后仍使用同一实例 uid，成长继续累计"
+    }
+]

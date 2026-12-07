@@ -1,4 +1,5 @@
-#include "Battle.h"
+﻿#include "Battle.h"
+#include "Rules/PowerHooks.h"
 #include "Enemy/EnemyDatabase.h"
 #include <cocos2d.h>
 #include <algorithm>
@@ -96,7 +97,14 @@ void Battle::start(){
     phase         = Phase::PLAYER;
 
     players[currentPlayer].character.startTurn();
-    drawToHand(cardPerTurn);
+    PowerHooks::instance().onTurnStart(*this, players[currentPlayer]);
+
+    if (dealAllAtStart) {
+        // 测试模式：整副牌直接进手牌（绕过 10 张上限和抽牌堆）
+        moveCards(players[currentPlayer].draw, players[currentPlayer].hand);
+    } else {
+        drawToHand(cardPerTurn);
+    }
     syncRunState();
 
     CCLOG("[Battle] 开始：%zu 名玩家，%zu 个敌人", players.size(), enemyList.size());
@@ -222,14 +230,18 @@ void Battle::endTurn() {
     if(phase != Phase::PLAYER)  return;
 
     PlayerSlot& slot = current();
+    applyHandCurses(slot);                    // 回合结束：手上的诅咒生效
+    if (allPlayersDown()) { phase = Phase::DEFEAT; syncRunState(); return; }
     moveCards(slot.hand, slot.discard);       // 手牌进弃牌堆
     slot.character.endTurn(turn);              // 清护甲、状态递减、清理到期的临时力量/敏捷
+    PowerHooks::instance().onTurnEnd(*this, slot);                 // 金属化 / 自燃（清护甲之后再结算，格挡能保留到敌方回合）
     ++playersEnded;
 
     // 还有玩家没行动 -> 下一个
     if (playersEnded < (int)players.size()) {
         ++currentPlayer;
         players[currentPlayer].character.startTurn();
+        PowerHooks::instance().onTurnStart(*this, players[currentPlayer]);
         drawToHand(cardPerTurn);
         syncRunState();
         return;
@@ -253,6 +265,7 @@ void Battle::endTurn() {
     currentPlayer = 0;
     ++turn;
     players[currentPlayer].character.startTurn();
+    PowerHooks::instance().onTurnStart(*this, players[currentPlayer]);
     phase = Phase::PLAYER;
     drawToHand(cardPerTurn);
     syncRunState();
@@ -261,7 +274,11 @@ void Battle::endTurn() {
 }
 
 void Battle::drawToHand(int n){
-    PlayerSlot& slot = current();
+    drawCards(current(), n);
+}
+
+// 给指定玩家抽牌（不切换 current）
+void Battle::drawCards(PlayerSlot& slot, int n){
     for (int i = 0; i < n; ++i){
         if (slot.hand.size() >= 10) break;        // 手牌上限
         if (slot.draw.empty()){
@@ -270,6 +287,7 @@ void Battle::drawToHand(int n){
             rng.shuffle(slot.draw);
         }
         moveCards(slot.draw, slot.hand, 1);
+        PowerHooks::instance().onCardDrawn(*this, slot, slot.hand.back());      // 进化 / 火焰吐息
     }
 }
 
@@ -302,20 +320,66 @@ bool Battle::playCard(std::size_t handIndex, int targetIndex){
         return false;
     }
 
+    if (def->unplayable) {
+        CCLOG("[Battle] 「%s」不可打出", def->name.c_str());
+        return false;
+    }
+
     if(def->target == TargetType::SINGLE_ENEMY){
         if(targetIndex < 0 || targetIndex >= (int)enemyList.size()) return false;
         if(!enemyList[targetIndex].alive()) return false;
     }
 
-    // 费用：constModifier 为「减费量」
-    const int baseCost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
-    const int cost = std::max(0, baseCost - inst.constModifier);
-    if(slot.character.energy < cost)    return false;
-    slot.character.energy -= cost;
+    // 费用
+    currentX = 0;
+    currentCardUid = inst.uid;
+    if (def->xCost) {
+        // X 费牌：消耗全部能量，X = 消耗掉的数量
+        currentX = slot.character.energy;
+        slot.character.energy = 0;
+    } else {
+        int baseCost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
+        // 腐化：技能牌费用为 0
+        if (def->type == CardType::SKILL && slot.character.power("corruption") > 0) baseCost = 0;
+        const int cost = std::max(0, baseCost - inst.constModifier);
+        if(slot.character.energy < cost)    return false;
+        slot.character.energy -= cost;
+    }
+
+    // 日志：费用与能量变化（排查"不扣能量"用）
+    CCLOG("[Battle] %s 打出「%s」费用 %d，能量 %d（X=%d）",
+          slot.character.name.c_str(), def->name.c_str(),
+          def->xCost ? -1 : std::max(0, ((inst.upgraded && def->costUpgraded >= 0)
+                                        ? def->costUpgraded : def->cost) - inst.constModifier),
+          slot.character.energy, currentX);
+
+    // 牌离手：先移除再结算效果（EXHAUST_HAND / HAND_SIZE 都只看剩下的手牌）
+    const CardInstance played = slot.hand[handIndex];
+    slot.hand.erase(slot.hand.begin() + handIndex);
+
+    // 暴怒：本回合每打出一张攻击牌获得格挡
+    if (def->type == CardType::ATTACK) {
+        PowerHooks::instance().onAttackPlayed(*this, slot);   // 暴怒等能力
+
+        // 诅咒「痛苦」：手牌里有它时，打出攻击牌失去 1 点生命
+        for (const auto& c : slot.hand) {
+            const CardDef* cd = CardDatabase::instance().find(c.defId);
+            if (cd && cd->type == CardType::CURSE && cd->uid == "ic_pain") { loseHp(slot, 1); break; }
+        }
+    }
 
     for(const CardEffect& e : def->effects){
         resolveEffect(*def, e, inst.upgraded, targetIndex);
         if(finished())  break;
+    }
+
+    // GROW：本次打出后永久提高这张牌实例的成长值（记在 RunState，跨战斗保留）
+    for (const CardEffect& e : def->effects) {
+        if (e.type != EffectType::GROW) continue;
+        const int grow = (inst.upgraded && e.valueUpgraded >= 0) ? e.valueUpgraded : e.value;
+        run.cardBonus[currentCardUid] += grow;
+        CCLOG("[Battle] 「%s」永久成长 +%d（累计 %d）", def->name.c_str(), grow,
+              run.cardBonus[currentCardUid]);
     }
 
     // DELIVER：其它效果全部结算后，把这张牌交给队友（只在战斗中传递，RunState.deck 不变）
@@ -323,9 +387,6 @@ bool Battle::playCard(std::size_t handIndex, int targetIndex){
     for (const CardEffect& e : def->effects) {
         if (e.type == EffectType::DELIVER) { deliver = &e; break; }
     }
-
-    const CardInstance played = slot.hand[handIndex];
-    slot.hand.erase(slot.hand.begin() + handIndex);
 
     if (deliver != nullptr && !finished()) {
         // value = 目标队友下标；-1（或非法/已死/自己）= 随机队友，永远不含自己
@@ -356,8 +417,15 @@ bool Battle::playCard(std::size_t handIndex, int targetIndex){
         CCLOG("[Battle] 「%s」没有可传递的队友，按普通牌处理", def->name.c_str());
     }
 
-    if(def->exhaust)    slot.exhaust.push_back(played);
-    else                slot.discard.push_back(played);
+    // 腐化：技能牌打出后消耗
+    const bool corruptionExhaust = (def->type == CardType::SKILL &&
+                                    slot.character.power("corruption") > 0);
+    if (def->exhaust || corruptionExhaust) {
+        slot.exhaust.push_back(played);
+        PowerHooks::instance().onExhaust(*this, slot);                 // 无痛 / 黑暗之拥
+    } else {
+        slot.discard.push_back(played);
+    }
 
     checkBattleEnd();
     return true;
@@ -380,11 +448,16 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
         //   HAND_SIZE -> 伤害 = 手牌数
         // 空则只用 value；value 作为加成一起算。
         int base = v;
-        if      (e.valueFrom == "BLOCK")     base += current().character.block;
-        else if (e.valueFrom == "ENERGY")    base += current().character.energy;
-        else if (e.valueFrom == "HAND_SIZE") base += static_cast<int>(current().hand.size());
+        if      (e.valueFrom == "BLOCK")       base += current().character.block;
+        else if (e.valueFrom == "ENERGY")      base += current().character.energy;
+        else if (e.valueFrom == "HAND_SIZE")   base += static_cast<int>(current().hand.size());
+        else if (e.valueFrom == "X")           base += currentX;
+        else if (e.valueFrom == "STRENGTH_X_TIMES") base += me.strength * std::max(1, e.times);
+        else if (e.valueFrom == "CARD_BONUS")  base += run.cardBonus[currentCardUid];
 
-        const int times = std::max(1, e.times);
+        // 段数：X 费牌取 X；力量倍率牌固定 1 段（times 被当作倍率）
+        int times = e.timesFromX ? std::max(0, currentX) : std::max(1, e.times);
+        if (e.valueFrom == "STRENGTH_X_TIMES") times = 1;
         if (e.target == TargetType::ALL_ENEMY) {
             for (auto& enemy : enemyList) {
                 if (!enemy.alive()) continue;
@@ -398,7 +471,7 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
     }
 
     case EffectType::BLOCK:
-        me.block += me.blockGain(v);            // 敏捷在这里生效
+        gainBlock(current(), me.blockGain(v));   // 敏捷 + 主宰触发
         break;
 
     case EffectType::DRAW:
@@ -448,6 +521,17 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
         // attribute 为空时把 status 当作属性名（方便只写 status 的卡）
         const std::string attr = e.attribute.empty() ? statusName(e.status) : e.attribute;
 
+        if (attr == "HP" && e.valueFrom == "HAND_SIZE") {
+            loseHp(current(), static_cast<int>(current().hand.size()));
+            syncRunState();
+            break;
+        }
+        if ((e.target == TargetType::SELF || e.target == TargetType::NONE)
+            && (attr == "HP") && v < 0) {
+            loseHp(current(), -v);              // 失去生命：触发破裂
+            syncRunState();
+            break;
+        }
         if (e.target == TargetType::SELF || e.target == TargetType::NONE) {
             applyTransform(me, attr, v);
             syncRunState();                      // 可能改了 hp / maxHp
@@ -462,6 +546,88 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
             else if (attr == "WEAK")       en.weak        = std::max(0, en.weak + v);
             else CCLOG("[Battle] TRANSFORM 对敌人暂不支持属性 %s", attr.c_str());
         }
+        break;
+    }
+
+    case EffectType::GRANT_POWER:
+        // 获得持续型能力（能力牌）：attribute = 能力名，value = 层数
+        if (e.attribute.empty()) { CCLOG("[Battle] GRANT_POWER 缺少 attribute"); break; }
+        me.addPower(e.attribute, v);
+        CCLOG("[Battle] %s 获得能力 %s %d 层", me.name.c_str(), e.attribute.c_str(), v);
+        break;
+
+    case EffectType::GROW:
+        // 实际逻辑在 playCard 末尾统一处理（需要卡实例 uid）
+        break;
+
+    case EffectType::DOUBLE:
+        // 翻倍：attribute = BLOCK / STRENGTH / DEXTERITY
+        if      (e.attribute == "BLOCK")     gainBlock(current(), me.block);
+        else if (e.attribute == "STRENGTH")  me.strength *= 2;
+        else if (e.attribute == "DEXTERITY") me.dexterity *= 2;
+        else CCLOG("[Battle] DOUBLE 未知属性 %s", e.attribute.c_str());
+        break;
+
+    case EffectType::EXHAUST_HAND:
+    {
+        // attribute = ALL/ATTACK/NON_ATTACK/SKILL/POWER；value = 最多几张（0 = 全部）
+        // valueFrom = BLOCK_PER_CARD / DAMAGE_PER_CARD 时，按消耗张数结算
+        PlayerSlot& slot = current();
+        // 按张数结算时（BLOCK_PER_CARD / DAMAGE_PER_CARD），value 是「每张的数值」，
+        // 张数上限失效（等于 0 = 全部消耗）
+        const bool perCard = (e.valueFrom == "BLOCK_PER_CARD" || e.valueFrom == "DAMAGE_PER_CARD");
+        const int limit = perCard ? 0 : ((v > 0) ? v : 0);
+        int count = 0;
+        for (std::size_t i = 0; i < slot.hand.size(); ) {
+            const CardDef* cd = CardDatabase::instance().find(slot.hand[i].defId);
+            bool match = true;
+            if      (e.attribute == "ATTACK")     match = cd && cd->type == CardType::ATTACK;
+            else if (e.attribute == "NON_ATTACK") match = cd && cd->type != CardType::ATTACK;
+            else if (e.attribute == "SKILL")      match = cd && cd->type == CardType::SKILL;
+            else if (e.attribute == "POWER")      match = cd && cd->type == CardType::POWER;
+
+            if (!match || (limit > 0 && count >= limit)) { ++i; continue; }
+
+            slot.exhaust.push_back(slot.hand[i]);
+            slot.hand.erase(slot.hand.begin() + i);
+            ++count;
+            PowerHooks::instance().onExhaust(*this, slot);
+        }
+
+        if (e.valueFrom == "BLOCK_PER_CARD" && count > 0) {
+            gainBlock(current(), v * count);
+        } else if (e.valueFrom == "DAMAGE_PER_CARD") {
+            for (int k = 0; k < count; ++k) {
+                std::size_t t = (targetIndex >= 0 && targetIndex < (int)enemyList.size()
+                                 && enemyList[targetIndex].alive())
+                                ? (std::size_t)targetIndex : pickTargetEnemy();
+                if (t < enemyList.size()) damageEnemy(enemyList[t], v);
+            }
+        }
+        CCLOG("[Battle] %s 消耗了 %d 张手牌", me.name.c_str(), count);
+        break;
+    }
+
+    case EffectType::ADD_CARD:
+    {
+        // attribute = 卡牌 id（"$SELF" = 本牌复制）；pile = DRAW / DISCARD / HAND；times = 张数
+        PlayerSlot& slot = current();
+        const std::string cid = (e.attribute.empty() || e.attribute == "$SELF") ? def.uid : e.attribute;
+        const int cnt = std::max(1, e.times);
+        for (int k = 0; k < cnt; ++k) {
+            CardInstance ci = CardDatabase::instance().makeInstance(cid);
+            if (e.pile == "HAND") {
+                slot.hand.push_back(ci);
+            } else if (e.pile == "DRAW") {
+                const std::size_t pos = slot.draw.empty() ? 0
+                    : static_cast<std::size_t>(rng.range(0, (int)slot.draw.size()));
+                slot.draw.insert(slot.draw.begin() + std::min(pos, slot.draw.size()), ci);
+            } else {
+                slot.discard.push_back(ci);
+            }
+        }
+        CCLOG("[Battle] %s 生成 %d 张「%s」到 %s", me.name.c_str(), cnt, cid.c_str(),
+              e.pile.empty() ? "弃牌堆" : e.pile.c_str());
         break;
     }
     }
@@ -616,8 +782,7 @@ int Battle::actionIndexForRound(int round, const std::string& defId) const {
     return idx;
 }
 
-// 从整局数据建战斗角色：关键点是 hp 从 run.players[i].hp 带进来，
-// 这样上一场打剩的血、商店回的血都会延续，而不是每场都从 80 开始。
+// 从整局数据建战斗角色：关键点是 hp 从 run.players[i].hp 带进来
 void Battle::addPlayerFromRun(std::size_t runIndex)
 {
     if (runIndex >= run.players.size()) {
@@ -696,7 +861,8 @@ int Battle::previewDamage(const CardInstance& inst, std::size_t enemyIndex) cons
 
         int base = (inst.upgraded && e.valueUpgraded >= 0) ? e.valueUpgraded : e.value;
 
-        if      (e.valueFrom == "BLOCK")     base += me.block;
+        if      (e.valueFrom == "CARD_BONUS") base += run.cardBonus[inst.uid];
+        else if (e.valueFrom == "BLOCK")     base += me.block;
         else if (e.valueFrom == "ENERGY")    base += me.energy;
         else if (e.valueFrom == "HAND_SIZE") base += static_cast<int>(hand().size());
 
@@ -715,4 +881,55 @@ int Battle::previewDamage(std::size_t handIndex, std::size_t enemyIndex) const
     const auto& h = hand();
     if (handIndex >= h.size()) return 0;
     return previewDamage(h[handIndex], enemyIndex);
+}
+
+// ---------------- 新增机制：能力 / 消耗 / 生成 / X 费 / 翻倍 ----------------
+
+std::size_t Battle::pickTargetEnemy() {
+    std::vector<std::size_t> alive;
+    for (std::size_t i = 0; i < enemyList.size(); ++i)
+        if (enemyList[i].alive()) alive.push_back(i);
+    if (alive.empty()) return enemyList.size();
+    return alive[rng.range(0, (int)alive.size() - 1)];
+}
+
+void Battle::gainBlock(PlayerSlot& slot, int amount) {
+    if (amount <= 0) return;
+    slot.character.block += amount;
+    PowerHooks::instance().onGainBlock(*this, slot, amount);   // 主宰等能力
+}
+
+void Battle::loseHp(PlayerSlot& slot, int amount) {
+    if (amount <= 0) return;
+    slot.character.hp = std::max(0, slot.character.hp - amount);
+    PowerHooks::instance().onLoseHp(*this, slot, amount);      // 破裂等能力
+}
+
+bool Battle::damageRandomEnemy(int amount) {
+    const std::size_t t = pickTargetEnemy();
+    if (t >= enemyList.size()) return false;
+    damageEnemy(enemyList[t], amount);
+    return true;
+}
+
+bool Battle::damageAllEnemies(int amount) {
+    bool hit = false;
+    for (auto& en : enemyList) {
+        if (!en.alive()) continue;
+        damageEnemy(en, amount);
+        hit = true;
+    }
+    return hit;
+}
+void Battle::applyHandCurses(PlayerSlot& slot) {
+    // 诅咒的效果写在它自己的 effects 里，只在「回合结束仍留在手牌」时结算一次
+    for (const auto& c : slot.hand) {
+        const CardDef* d = CardDatabase::instance().find(c.defId);
+        if (!d || d->type != CardType::CURSE) continue;
+        for (const CardEffect& e : d->effects) {
+            resolveEffect(*d, e, c.upgraded, -1);
+            if (allPlayersDown()) return;
+        }
+        CCLOG("[Battle] 诅咒「%s」生效", d->name.c_str());
+    }
 }

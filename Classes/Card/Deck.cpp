@@ -74,6 +74,18 @@ std::vector<CardInstance> Deck::makeStartingDeck(const std::string& characterId)
     deck.reserve(total);
 
     for (const auto& e : entries) {
+        // 特殊写法：{"id":"*","count":N} = 整个卡池，每种牌 N 张（测试用）
+        if (e.id == "*") {
+            std::vector<CardId> ids = db.idsOfPool(characterId);
+            if (ids.empty()) ids = db.allIds();
+            for (const auto& id : ids) {
+                if (!db.find(id)) continue;
+                for (int i = 0; i < e.count; ++i) deck.push_back(db.makeInstance(id));
+            }
+            CCLOG("[Deck] %s 卡池全量：%zu 种 × %d 张", characterId.c_str(), ids.size(), e.count);
+            continue;
+        }
+
         const CardDef* def = db.find(e.id);
         if (!def) {                                   // 卡表没加载 / id 拼错，早暴露
             CCLOG("[Deck] 未知卡牌 id: %s（已跳过该条配置）", e.id.c_str());

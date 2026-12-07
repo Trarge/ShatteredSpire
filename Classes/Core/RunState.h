@@ -2,6 +2,7 @@
 #define RUNSTATE_H
 
 #include <algorithm>
+#include <unordered_map>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -34,6 +35,10 @@ struct RunState
     int floor = 0;
     std::uint32_t seed = 0;
 
+    // 卡牌永久成长：key = CardInstance::uid，value = 累加值（跨战斗保留，换 run 清空）
+    // 用于「玻璃球」这类每打出一次就变强的牌
+    std::unordered_map<std::uint32_t, int> cardBonus;
+
     // 单人开局（兼容旧调用）
     void reset(const std::string& newCharacterId, int initialHp, std::uint32_t newseed)
     {
@@ -46,6 +51,7 @@ struct RunState
                       std::uint32_t newseed)
     {
         players.clear();
+        cardBonus.clear();
         players.reserve(characterIds.size());
         std::uint32_t nextUid = 1;
         for (const auto& id : characterIds) {

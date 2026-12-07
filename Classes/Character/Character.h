@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include "Card/CardDef.h"   // StatusType
 
 /**
@@ -37,6 +38,26 @@ struct Character
     int vulnerable = 0;    // 易伤：受到的伤害 ×1.5（按回合递减）
     int weak       = 0;    // 虚弱：造成的伤害 ×0.75（按回合递减）
     int poison     = 0;    // 中毒：回合开始扣血（暂未接入）
+
+    // 持续型能力（POWER 牌）：键是能力名，值是层数
+    //   metallicize / combust / demon_form / juggernaut / rupture / evolve /
+    //   feel_no_pain / fire_breathing / dark_embrace / brutality / berserk /
+    //   barricade / corruption
+    std::unordered_map<std::string, int> powers;
+
+    int  power(const std::string& id) const
+    {
+        auto it = powers.find(id);
+        return it == powers.end() ? 0 : it->second;
+    }
+
+    void addPower(const std::string& id, int n)
+    {
+        if (n == 0) return;
+        int& v = powers[id];
+        v += n;
+        if (v <= 0) powers.erase(id);
+    }
 
     bool alive() const { return hp > 0; }
 
@@ -101,6 +122,7 @@ struct Character
         vulnerable = 0;
         weak       = 0;
         poison     = 0;
+        powers.clear();
     }
 
     // 自己回合开始：能量回满
@@ -112,7 +134,7 @@ struct Character
     // 自己回合结束：护甲清空，回合类状态递减
     void endTurn(int turn = -1)
     {
-        block = 0;
+        if (power("barricade") == 0) block = 0;   // 壁垒：格挡不清
         if (vulnerable > 0) --vulnerable;
         if (weak > 0)       --weak;
         if (poison > 0)     --poison;

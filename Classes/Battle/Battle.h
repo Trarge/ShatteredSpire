@@ -119,10 +119,18 @@ public:
     int previewDamage(const CardInstance& inst, std::size_t enemyIndex) const;
     int previewDamage(std::size_t handIndex, std::size_t enemyIndex) const;
 
+    // ---- 规则模块（PowerHooks / 诅咒）可调用的动作 ----
+    void gainBlock(PlayerSlot& slot, int amount);        // 获得格挡（会触发主宰）
+    void loseHp(PlayerSlot& slot, int amount);           // 失去生命（会触发破裂）
+    void drawCards(PlayerSlot& slot, int n);             // 给指定玩家抽牌
+    bool damageRandomEnemy(int amount);                  // 对随机存活敌人造成伤害
+    bool damageAllEnemies(int amount);                   // 对所有存活敌人造成伤害
+
     int getEnergy() const;        // 当前玩家剩余能量
     int getPlayerBlock() const;   // 当前玩家格挡
     Phase getPhase() const;
     int getTurn() const;
+    bool dealAllAtStart = false;  // 测试开关：开局把整副牌都发到手牌（默认关闭）
 
 private:
     PlayerSlot& current();
@@ -131,6 +139,9 @@ private:
     void syncRunState();                       // 把各玩家血量写回 RunState
 
     void resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex);
+    void applyHandCurses(PlayerSlot& slot);              // 回合结束时手上的诅咒结算
+    std::size_t pickTargetEnemy();                       // 随机一个活着的敌人
+
     void damageEnemy(Enemy& enemy, int base);
     // TRANSFORM：把角色某个属性加减 delta（属性名见 CardEffect::attribute）
     void applyTransform(Character& c, const std::string& attr, int delta);
@@ -147,6 +158,8 @@ private:
     std::vector<PlayerSlot> players;
     std::vector<Enemy> enemyList;
     std::vector<BattleEvent> _events;   // 伤害事件流水，UI 用完自己 clear
+    int currentX = 0;                   // X 费牌本次的 X（打出时确定）
+    std::uint32_t currentCardUid = 0;   // 本次打出的卡实例 uid（CARD_BONUS / GROW 用）
 
     std::size_t currentPlayer = 0;   // 当前行动玩家（回合顺序）
     std::size_t localPlayer   = 0;   // 本地客户端对应的玩家（联机时由服务器指定）
