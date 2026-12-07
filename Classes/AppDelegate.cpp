@@ -2,6 +2,7 @@
 #include "Scenes/MainMenuScene.h"
 #include "Card/CardDatabase.h"
 #include "Enemy/EnemyDatabase.h"
+#include "Relic/RelicDatabase.h"
 
 USING_NS_CC;
 
@@ -59,6 +60,10 @@ bool AppDelegate::applicationDidFinishLaunching()
     // 敌人表：同一套索引式加载
     if (!EnemyDatabase::instance().load("data/enemies/index.json")) {
         CCLOG("[App] 敌人表加载失败，检查 Resources/data/enemies/index.json");
+    }
+
+    if (!RelicDatabase::instance().load("data/relics/index.json")) {
+        CCLOG("[App] 遗物表加载失败，检查 Resources/data/relics/index.json");
     }
 
     auto scene = MainMenuScene::createScene();

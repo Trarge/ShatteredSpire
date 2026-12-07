@@ -116,6 +116,11 @@ list(APPEND GAME_HEADER
      Classes/Network/LanClient.h
      Classes/Network/LanSession.h
      Classes/Network/NetworkBattleBridge.h
+     Classes/Relic/Relic.h
+     Classes/Relic/RelicDatabase.h
+     Classes/Relic/RelicDef.h
+     Classes/Relic/RelicInstance.h
+     Classes/Relic/RelicSystem.h
      Classes/Scenes/BattleScene.h
      Classes/Scenes/LanLobbyScene.h
      Classes/Scenes/MainMenuScene.h
@@ -134,6 +139,7 @@ list(APPEND GAME_SOURCE
      Classes/Battle/Battle.cpp
      Classes/Card/CardDatabase.cpp
      Classes/Card/Deck.cpp
+     Classes/Core/RunState.cpp
      Classes/Enemy/EnemyDatabase.cpp
      Classes/Rules/PowerHooks.cpp
      Classes/Network/MessageCodec.cpp
@@ -142,6 +148,8 @@ list(APPEND GAME_SOURCE
      Classes/Network/LanClient.cpp
      Classes/Network/LanSession.cpp
      Classes/Network/NetworkBattleBridge.cpp
+     Classes/Relic/RelicDatabase.cpp
+     Classes/Relic/RelicSystem.cpp
      Classes/Scenes/BattleScene.cpp
      Classes/Scenes/LanLobbyScene.cpp
      Classes/Scenes/MainMenuScene.cpp
