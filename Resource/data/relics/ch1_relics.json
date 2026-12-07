@@ -1,1 +1,94 @@
-[]
+[
+    {
+        "id": "ember_amulet",
+        "name": "余烬护符",
+        "description": "战斗胜利时，回复 6 点生命。",
+        "rarity": "STARTER",
+        "pool": "ironclad",
+        "starterFor": "ironclad",
+        "trigger": "ON_BATTLE_VICTORY",
+        "effects": [
+            { "type": "HEAL", "scope": "SELF", "value": 6 }
+        ]
+    },
+    {
+        "id": "shadow_watch",
+        "name": "暗影怀表",
+        "description": "每场战斗自己的首个回合开始时，额外抽 2 张牌。",
+        "rarity": "STARTER",
+        "pool": "silent",
+        "starterFor": "silent",
+        "trigger": "ON_TURN_START",
+        "firstTurnOnly": true,
+        "effects": [
+            { "type": "DRAW", "scope": "SELF", "value": 2 }
+        ]
+    },
+    {
+        "id": "spire_shard_shield",
+        "name": "尖塔碎盾",
+        "description": "每场战斗自己的首个回合开始时，获得 10 点格挡。",
+        "rarity": "COMMON",
+        "trigger": "ON_TURN_START",
+        "firstTurnOnly": true,
+        "effects": [
+            { "type": "BLOCK", "scope": "SELF", "value": 10 }
+        ]
+    },
+    {
+        "id": "fire_lantern",
+        "name": "传火提灯",
+        "description": "每打出 3 张牌，使下一顺位行动的队友获得 1 点能量。",
+        "rarity": "COMMON",
+        "trigger": "ON_CARD_PLAYED",
+        "cardFilter": "ANY",
+        "threshold": 3,
+        "effects": [
+            { "type": "GAIN_ENERGY", "scope": "NEXT_ALLY", "value": 1 }
+        ]
+    },
+    {
+        "id": "resonance_codex",
+        "name": "共鸣圣契",
+        "description": "每打出 2 张技能牌，使每名存活玩家获得 3 点格挡。",
+        "rarity": "UNCOMMON",
+        "trigger": "ON_CARD_PLAYED",
+        "cardFilter": "SKILL",
+        "threshold": 2,
+        "effects": [
+            { "type": "BLOCK", "scope": "ALL_ALLIES", "value": 3 }
+        ]
+    },
+    {
+        "id": "soul_thorns",
+        "name": "噬魂棘刺",
+        "description": "受到敌人攻击并损失生命时，对攻击者造成 4 点固定伤害。",
+        "rarity": "UNCOMMON",
+        "trigger": "ON_PLAYER_HP_LOSS",
+        "effects": [
+            { "type": "FIXED_DAMAGE", "scope": "ATTACKER_ENEMY", "value": 4 }
+        ]
+    },
+    {
+        "id": "raider_badge",
+        "name": "掠夺者徽记",
+        "description": "击杀敌人时，获得 12 金币并回复 3 点生命。",
+        "rarity": "RARE",
+        "trigger": "ON_ENEMY_KILLED",
+        "effects": [
+            { "type": "GAIN_GOLD", "scope": "SELF", "value": 12 },
+            { "type": "HEAL", "scope": "SELF", "value": 3 }
+        ]
+    },
+    {
+        "id": "shattered_core",
+        "name": "破碎核心",
+        "description": "拾取时最大生命 -6。每回合最大能量 +1。",
+        "rarity": "BOSS",
+        "trigger": "ON_PICKUP",
+        "passiveMaxEnergy": 1,
+        "effects": [
+            { "type": "MODIFY_MAX_HP", "scope": "SELF", "value": -6 }
+        ]
+    }
+]

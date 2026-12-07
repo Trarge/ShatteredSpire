@@ -1,6 +1,7 @@
 ﻿#ifndef RELIC_DATABASE_H
 #define RELIC_DATABASE_H
 
+#include <unordered_map>
 #include <vector>
 
 #include "Relic/RelicDef.h"
@@ -24,6 +25,8 @@ private:
     RelicDatabase() = default;
     RelicDatabase(const RelicDatabase&) = delete;
     RelicDatabase& operator=(const RelicDatabase&) = delete;
+
+    std::unordered_map<RelicId, RelicDef> _defs;
 };
 
 const RelicDef* findRelicDef(const RelicId& id);
