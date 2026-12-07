@@ -29,7 +29,11 @@ struct Character
 
     // 状态层数
     int strength   = 0;    // 力量：每次伤害 +层数
+    int tmpStrength = 0;   // 临时力量
+    int tmpStrengthTime = 0;    // 临时力量持续回合数
     int dexterity  = 0;    // 敏捷：每次格挡 +层数
+    int tmpDexterity = 0;  // 临时敏捷
+    int tmpDexterityTime = 0;   // 临时敏捷持续回合数
     int vulnerable = 0;    // 易伤：受到的伤害 ×1.5（按回合递减）
     int weak       = 0;    // 虚弱：造成的伤害 ×0.75（按回合递减）
     int poison     = 0;    // 中毒：回合开始扣血（暂未接入）
@@ -38,10 +42,10 @@ struct Character
 
     // ---------- 伤害 / 格挡换算 ----------
 
-    // 我方打出去的伤害：基础值 + 力量，虚弱打折
+    // 我方打出去的伤害：基础值 + 力量 + 临时力量，虚弱打折
     int outgoingDamage(int base) const
     {
-        int d = std::max(0, base + strength);
+        int d = std::max(0, base + strength + tmpStrength);
         if (weak > 0) d = d * 3 / 4;
         return std::max(0, d);
     }
@@ -54,10 +58,10 @@ struct Character
         return d;
     }
 
-    // 获得格挡：基础值 + 敏捷
+    // 获得格挡：基础值 + 敏捷 + 临时敏捷
     int blockGain(int base) const
     {
-        return std::max(0, base + dexterity);
+        return std::max(0, base + dexterity + tmpDexterity);
     }
 
     // 承受一次伤害：先扣格挡再扣血，返回「实际掉的血」
@@ -72,9 +76,10 @@ struct Character
         return lost;
     }
 
+    // 治疗（当n为负数时为烧血）
     int heal(int n)
     {
-        if (n <= 0 || !alive()) return 0;
+        if (!alive()) return 0;
         const int before = hp;
         hp = std::min(maxHp, hp + n);
         return hp - before;
@@ -88,7 +93,11 @@ struct Character
         block      = 0;
         energy     = maxEnergy;
         strength   = 0;
+        tmpStrength  = 0;
+        tmpStrengthTime = 0;
         dexterity  = 0;
+        tmpDexterity = 0;
+        tmpDexterityTime = 0;
         vulnerable = 0;
         weak       = 0;
         poison     = 0;
@@ -101,14 +110,21 @@ struct Character
     }
 
     // 自己回合结束：护甲清空，回合类状态递减
-    void endTurn()
+    void endTurn(int turn = -1)
     {
         block = 0;
         if (vulnerable > 0) --vulnerable;
         if (weak > 0)       --weak;
-        if (strength > 0)   --strength;
-        if (dexterity > 0)  --dexterity;
         if (poison > 0)     --poison;
+        // 结束临时状态
+        if(tmpDexterityTime > 0)    tmpDexterityTime--;
+        if (tmpDexterityTime == 0){
+            tmpDexterity = 0;
+        }
+        if(tmpStrengthTime > 0)     tmpStrengthTime--;
+        if(tmpStrengthTime == 0){
+            tmpStrength = 0;
+        }
     }
 
     void addStatus(StatusType type, int stacks)

@@ -163,5 +163,21 @@
         "effects": [
             { "type": "APPLY_STATUS", "value": 2, "valueUpgraded": 4, "times": 1, "status": "STRENGTH", "duration": 1 }
         ]
+    },
+    {
+        "uid": "body_slam",
+        "name": "全身撞击",
+        "description": "造成等同于格挡的伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": 0,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            { "type": "DAMAGE", "valueFrom": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 }
+        ]
     }
 ]

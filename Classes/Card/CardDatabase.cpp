@@ -41,6 +41,8 @@ namespace{
             {"DAMAGE", EffectType::DAMAGE}, {"BLOCK", EffectType::BLOCK},
             {"DRAW", EffectType::DRAW}, {"GAIN_ENERGY", EffectType::GAIN_ENERGY},
             {"APPLY_STATUS", EffectType::APPLY_STATUS}, {"HEAL", EffectType::HEAL},
+            {"TRANSFORM", EffectType::TRANSFORM},
+            {"DELIVER", EffectType::DELIVER},
         };
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
@@ -75,6 +77,8 @@ namespace{
         e.valueUpgraded = getInt(j, "valueUpgraded", -1);   // -1 = 不随升级变化
         e.times         = std::max(1, getInt(j, "times", 1));
         e.duration      = getInt(j, "duration", 0);          // 0 = 永久/按层数
+        e.attribute     = getStr(j, "attribute", "");        // TRANSFORM：要改的属性名
+        e.valueFrom     = getStr(j, "valueFrom", "");        // DAMAGE：动态数值来源（BLOCK 等）
 
         if (!j.HasMember("target"))       e.target = cardTarget;          // 缺省跟随整张牌
         else if (!toTarget(getStr(j, "target", ""), e.target)) { err = "未知 effect.target"; return false; }

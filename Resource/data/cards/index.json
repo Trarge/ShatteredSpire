@@ -1,5 +1,6 @@
 {
     "files": [
-        { "path": "ch1_cards.json", "pool": "ironclad" }
+        { "path": "ch1_cards.json", "pool": "ironclad" },
+        { "path": "ironclad_full.json", "pool": "ironclad" }
     ]
 }

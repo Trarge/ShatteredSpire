@@ -92,10 +92,15 @@ public:
     // 敌人当前意图（UI 画头顶的剑/盾/加号）；没有模板时返回 nullptr
     const EnemyAction* enemyIntent(std::size_t enemyIndex) const;
 
+    // ---- 伤害预览（只读，不改变任何状态；UI 选目标时显示“实际能打多少”）----
+    int previewDamage(const CardInstance& inst, std::size_t enemyIndex) const;
+    int previewDamage(std::size_t handIndex, std::size_t enemyIndex) const;
+
     int getEnergy() const;        // 当前玩家剩余能量
     int getPlayerBlock() const;   // 当前玩家格挡
     Phase getPhase() const;
     int getTurn() const;
+    
 
 private:
     PlayerSlot& current();
@@ -105,6 +110,8 @@ private:
 
     void resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex);
     void damageEnemy(Enemy& enemy, int base);
+    // TRANSFORM：把角色某个属性加减 delta（属性名见 CardEffect::attribute）
+    void applyTransform(Character& c, const std::string& attr, int delta);
     void enemyAttack(Enemy& enemy, std::size_t target, int base);
     int actionIndexForRound(int round, const std::string& defId) const;   // (round-1) % actions.size()
     void executeEnemyAction(Enemy& enemy);          // 按 def.actions 循环执行

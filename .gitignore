@@ -80,3 +80,6 @@ Desktop.ini
 *.bak
 *.orig
 *.rej
+
+# 其他
+docs/INTERFACE.md
