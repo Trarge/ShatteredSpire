@@ -24,6 +24,20 @@ struct BattleResult{
 };
 
 /**
+ * 一次伤害事件。UI 靠它按顺序播放"敌人 A 打你 → 敌人 B 打你"。
+ * 只记录结果，不参与任何规则计算。
+ */
+struct BattleEvent
+{
+    enum class Type { ENEMY_HIT, PLAYER_HIT };
+
+    Type type = Type::PLAYER_HIT;
+    int  enemyIndex = -1;    // 相关敌人下标
+    int  playerIndex = -1;   // 相关玩家下标
+    int  amount = 0;         // 实际掉血量（0 表示被格挡）
+};
+
+/**
  * 单个玩家在战斗中的完整状态：角色数值 + 四个牌堆。
  * 每个玩家一副牌（draw/discard/exhaust/hand 都是独立的）。
  */
@@ -81,6 +95,10 @@ public:
     std::size_t discardCountOf(std::size_t i) const;
     std::size_t exhaustCountOf(std::size_t i) const;
 
+    // 牌堆内容（给「查看牌堆」用）。下标越界时返回空表。
+    const std::vector<CardInstance>& drawPileOf(std::size_t i) const;
+    const std::vector<CardInstance>& discardPileOf(std::size_t i) const;
+
     const std::vector<Enemy>& enemies() const;
     std::size_t characterCount() const;
     std::size_t activeIndex() const;
@@ -92,7 +110,12 @@ public:
     // 敌人当前意图（UI 画头顶的剑/盾/加号）；没有模板时返回 nullptr
     const EnemyAction* enemyIntent(std::size_t enemyIndex) const;
 
+    // 本次操作产生的伤害事件（按发生顺序），UI 用来逐段播放动画
+    const std::vector<BattleEvent>& events() const { return _events; }
+    void clearEvents() { _events.clear(); }
+
     // ---- 伤害预览（只读，不改变任何状态；UI 选目标时显示“实际能打多少”）----
+    // 计算链与真实结算一致：基础值(+valueFrom) -> 力量/虚弱 -> 敌人易伤 -> 扣目标格挡
     int previewDamage(const CardInstance& inst, std::size_t enemyIndex) const;
     int previewDamage(std::size_t handIndex, std::size_t enemyIndex) const;
 
@@ -100,7 +123,6 @@ public:
     int getPlayerBlock() const;   // 当前玩家格挡
     Phase getPhase() const;
     int getTurn() const;
-    
 
 private:
     PlayerSlot& current();
@@ -124,6 +146,7 @@ private:
 
     std::vector<PlayerSlot> players;
     std::vector<Enemy> enemyList;
+    std::vector<BattleEvent> _events;   // 伤害事件流水，UI 用完自己 clear
 
     std::size_t currentPlayer = 0;   // 当前行动玩家（回合顺序）
     std::size_t localPlayer   = 0;   // 本地客户端对应的玩家（联机时由服务器指定）

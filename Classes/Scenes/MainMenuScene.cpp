@@ -1,4 +1,7 @@
-﻿#include "MainMenuScene.h"
+#include "Scenes/MainMenuScene.h"
+
+#include "Scenes/SceneRouter.h"
+#include "UI/Theme.h"
 
 USING_NS_CC;
 
@@ -10,20 +13,6 @@ Scene* MainMenuScene::createScene()
     return scene;
 }
 
-const char* MainMenuScene::stateName(GameState state)
-{
-    switch (state)
-    {
-    case GameState::MENU:      return "MENU";
-    case GameState::CHARACTER: return "CHARACTER";
-    case GameState::MAP:       return "MAP";
-    case GameState::BATTLE:    return "BATTLE";
-    case GameState::REWARD:    return "REWARD";
-    case GameState::GAME_OVER: return "GAME_OVER";
-    }
-    return "UNKNOWN";
-}
-
 bool MainMenuScene::init()
 {
     if (!Layer::init())
@@ -32,45 +21,45 @@ bool MainMenuScene::init()
     }
 
     const auto winSize = Director::getInstance()->getVisibleSize();
-    const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto center = Vec2(origin.x + winSize.width * 0.5f, origin.y + winSize.height * 0.5f);
+    const auto origin  = Director::getInstance()->getVisibleOrigin();
+    const auto center  = Vec2(origin.x + winSize.width * 0.5f,
+                              origin.y + winSize.height * 0.5f);
 
     // 背景
-    auto bg = LayerColor::create(Color4B(20, 18, 28, 255), winSize.width, winSize.height);
+    auto bg = LayerColor::create(Color4B(Theme::bg()), winSize.width, winSize.height);
     bg->setPosition(origin);
     this->addChild(bg, -1);
 
     // 标题
-    auto title = Label::createWithSystemFont("SHATTERED SPIRE", "BMFont", 64);
-    title->setColor(Color3B(226, 196, 120));
-    title->setPosition(center.x, center.y + 120);
+    auto title = Label::createWithSystemFont("杀戮尖塔", Theme::font(), 72);
+    title->setColor(Theme::gold());
+    title->setPosition(center.x, center.y + 150);
     this->addChild(title, 1);
 
-    auto subtitle = Label::createWithSystemFont("cocos2d-x 3.17.2  //  engine ready", "Arial", 20);
-    subtitle->setColor(Color3B(160, 160, 175));
-    subtitle->setPosition(center.x, center.y + 62);
+    auto subtitle = Label::createWithSystemFont("SLAY THE SPIRE", Theme::font(), 22);
+    subtitle->setColor(Theme::dim());
+    subtitle->setPosition(center.x, center.y + 92);
     this->addChild(subtitle, 1);
 
-    // 当前游戏状态（由 GameManager 单例驱动）
-    _stateLabel = Label::createWithSystemFont("", "Arial", 26);
-    _stateLabel->setColor(Color3B(120, 200, 160));
-    _stateLabel->setPosition(center.x, center.y - 20);
-    this->addChild(_stateLabel, 1);
-    refreshStateLabel();
+    // 按钮
+    auto startLabel = Label::createWithSystemFont("开始游戏", Theme::font(), 30);
+    startLabel->setColor(Theme::text());
+    auto startItem = MenuItemLabel::create(startLabel, CC_CALLBACK_1(MainMenuScene::onStartGame, this));
 
-    // 循环切换状态的按钮
-    auto buttonLabel = Label::createWithSystemFont("ADVANCE STATE", "Arial", 28);
-    auto item = MenuItemLabel::create(buttonLabel, [this](Ref*) { advanceState(); });
-    auto menu = Menu::create(item, nullptr);
-    menu->setPosition(center.x, center.y - 110);
+    auto quitLabel = Label::createWithSystemFont("退出", Theme::font(), 26);
+    quitLabel->setColor(Theme::dim());
+    auto quitItem = MenuItemLabel::create(quitLabel, CC_CALLBACK_1(MainMenuScene::onQuit, this));
+
+    auto menu = Menu::create(startItem, quitItem, nullptr);
+    menu->alignItemsVerticallyWithPadding(22);
+    menu->setPosition(center.x, center.y - 60);
     this->addChild(menu, 1);
 
-    auto hint = Label::createWithSystemFont("press SPACE / ENTER to advance", "Arial", 16);
-    hint->setColor(Color3B(110, 110, 125));
-    hint->setPosition(center.x, origin.y + 24);
+    auto hint = Label::createWithSystemFont("空格 / 回车：开始游戏    Esc：退出", Theme::font(), 16);
+    hint->setColor(Theme::dim());
+    hint->setPosition(center.x, origin.y + 28);
     this->addChild(hint, 1);
 
-    // 键盘支持
     auto listener = EventListenerKeyboard::create();
     listener->onKeyPressed = CC_CALLBACK_2(MainMenuScene::onKeyPressed, this);
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
@@ -78,42 +67,30 @@ bool MainMenuScene::init()
     return true;
 }
 
+void MainMenuScene::onStartGame(Ref* sender)
+{
+    CC_UNUSED_PARAM(sender);
+    SceneRouter::goTo(GameState::BATTLE);
+}
+
+void MainMenuScene::onQuit(Ref* sender)
+{
+    CC_UNUSED_PARAM(sender);
+    Director::getInstance()->end();
+}
+
 void MainMenuScene::onKeyPressed(EventKeyboard::KeyCode keyCode, Event* event)
 {
     CC_UNUSED_PARAM(event);
+
     if (keyCode == EventKeyboard::KeyCode::KEY_SPACE ||
         keyCode == EventKeyboard::KeyCode::KEY_ENTER ||
         keyCode == EventKeyboard::KeyCode::KEY_KP_ENTER)
     {
-        advanceState();
+        onStartGame(nullptr);
     }
-}
-
-void MainMenuScene::advanceState()
-{
-    auto& manager = GameManager::getInstance();
-
-    // MENU -> CHARACTER -> MAP -> BATTLE -> REWARD -> GAME_OVER -> MENU
-    GameState next = GameState::MENU;
-    switch (manager.getState())
+    else if (keyCode == EventKeyboard::KeyCode::KEY_ESCAPE)
     {
-    case GameState::MENU:      next = GameState::CHARACTER; break;
-    case GameState::CHARACTER: next = GameState::MAP;       break;
-    case GameState::MAP:       next = GameState::BATTLE;    break;
-    case GameState::BATTLE:    next = GameState::REWARD;    break;
-    case GameState::REWARD:    next = GameState::GAME_OVER; break;
-    case GameState::GAME_OVER: next = GameState::MENU;      break;
+        onQuit(nullptr);
     }
-
-    manager.setState(next);
-    refreshStateLabel();
-}
-
-void MainMenuScene::refreshStateLabel()
-{
-    if (!_stateLabel)
-    {
-        return;
-    }
-    _stateLabel->setString(std::string("STATE: ") + stateName(GameManager::getInstance().getState()));
 }

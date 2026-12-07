@@ -1,16 +1,14 @@
 // ============================================================================
 // LanClient.cpp
 //
-// 文件职责：
-//   实现客户端连接和房主下发消息的解析。
-//
-// 需要实现：
-//   1. 连接房主 DirectTcpTransport。
-//   2. 连接成功后立即发送 HELLO。
-//   3. 根据 WELCOME 保存本地玩家编号。
-//   4. 根据 ROOM_STATE 更新房间镜像和 COOP_VS_CPU/PVP 模式。
-//   5. 根据 START 保存模式、种子和 CPU 配置，并产生 GAME_STARTED 事件。
-//   6. 把房主 GAME_MESSAGE 交给 NetworkBattleBridge。
-//   7. 将 REJECT 显示为失败操作反馈。
-//   8. 房主断开时停止连接并返回菜单。
+// 后续实现：
+//   1. 通过WebSocketTransport连接ws://服务器地址。
+//   2. onOpen后发送HELLO和玩家名称。
+//   3. 创建房间并接收Node生成的房间码。
+//   4. 使用房间码加入已有房间。
+//   5. 解析ROOM_STATE并更新本地房间镜像。
+//   6. 接收START并保存种子和CPU数值倍率。
+//   7. 接收REJECT并生成操作失败反馈。
+//   8. 把GAME_MESSAGE转交NetworkBattleBridge。
+//   9. onClose/onError时生成CONNECTION_LOST事件。
 // ============================================================================

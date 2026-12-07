@@ -4,25 +4,27 @@
 // LanSession.h
 //
 // 文件职责：
-//   给 LanLobbyScene 和 NetworkBattleBridge 提供统一的高层网络入口。
+//   给LanLobbyScene和NetworkBattleBridge提供统一网络入口。
 //
-// 需要声明：
-//   1. host：创建房间并成为编号 0。
-//   2. join：输入房主 IP 加入房间。
-//   3. poll：每帧驱动非阻塞网络收发。
-//   4. close：离开房间并释放所有连接。
-//   5. setReady/startGame：房间流程操作。
-//   6. sendGameMessage：客户端发给房主，房主广播给客户端。
-//   7. sendGameMessageToPlayer：房主向指定玩家发送私有状态。
-//   8. takeEvents：把网络事件交给 UI 和战斗桥接层。
-//   9. room/localPlayerId/isHost/isGameStarted 等查询接口。
-//   10. 查询或设置 NetworkBattleMode：COOP_VS_CPU 或 PVP。
+// 最终接口方向：
+//   1. connect(serverUrl, playerName)。
+//   2. createRoom()。
+//   3. joinRoom(roomCode)。
+//   4. setReady/requestStart/leaveRoom。
+//   5. sendGameMessage。
+//   6. takeEvents/room/localPlayerId/close。
 //
 // 状态机：
-//   IDLE -> LISTENING/CONNECTING -> HANDSHAKING -> LOBBY
-//        -> STARTING -> IN_BATTLE -> ENDED/CLOSED
+//   IDLE -> CONNECTING -> HANDSHAKING -> LOBBY
+//        -> IN_GAME -> CLOSED
 //
-// 线程约定：
-//   - 所有接口在 Cocos 主线程调用。
-//   - 暂不使用独立网络线程。
+// 结构：
+//   LanLobbyScene -> LanSession -> WebSocketTransport
+//   LanSession -> NetworkJsonCodec/NetworkMessage
+//   LanSession -> LanServer（房主权威）或Battle镜像（普通客户端）
+//
+// 约束：
+//   - 不再判断本机IP或监听端口。
+//   - Windows和Android走相同WebSocket流程。
+//   - WebSocket回调转换成事件，由Cocos主线程消费。
 // ============================================================================

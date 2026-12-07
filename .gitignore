@@ -69,6 +69,11 @@ __pycache__/
 .venv/
 venv/
 
+# ---------- Node.js（中继服务器） ----------
+server/node_modules/
+server/*.log
+npm-debug.log*
+
 # ---------- 系统 / 临时文件 ----------
 Thumbs.db
 ehthumbs.db

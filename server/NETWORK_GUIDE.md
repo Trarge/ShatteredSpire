@@ -1,0 +1,1199 @@
+# ShatteredSpire Node 联机服务器说明
+
+本文说明 `server/` 目录中的 Node.js 联机中继服务器，包括房间管理、消息格式、每个消息的字段和完整交互流程。
+
+---
+
+## 1. 当前架构
+
+```text
+Windows/Android 游戏客户端
+            │
+            │ WebSocket + JSON
+            ▼
+    Node.js 房间中继服务器
+            │
+            ▼
+其他玩家与 C++ 房主客户端
+```
+
+Node 服务器负责：
+
+- WebSocket 连接
+- 创建和加入房间
+- 生成房间码
+- 分配玩家编号 `0–4`
+- 保存准备状态
+- 广播房间状态
+- 转发战斗消息
+- 清理断线和空房间
+
+Node 服务器不负责：
+
+- 卡牌费用和效果
+- 能量
+- 手牌内容
+- CPU 行动
+- 伤害、格挡和中毒
+- 回合顺序
+- 战斗胜负
+
+战斗规则仍由 C++ 房主客户端负责。
+
+---
+
+## 2. 工程文件
+
+```text
+server/
+├── package.json
+├── package-lock.json
+├── src/
+│   ├── index.js
+│   ├── room.js
+│   └── roomManager.js
+├── test/
+│   ├── client.js
+│   └── room-test.js
+└── examples/
+    └── protocol.json
+```
+
+### `src/index.js`
+
+WebSocket 服务器入口，负责：
+
+- 监听 `34567` 端口
+- 解析 JSON
+- 根据 `type` 分发消息
+- 调用 `Room` 和 `RoomManager`
+- 向客户端发送结果
+- 转发 `GAME_MESSAGE`
+- 处理断线
+
+### `src/room.js`
+
+保存一个房间的状态：
+
+- 房间码
+- 房主连接
+- 玩家列表
+- 游戏是否开始
+- CPU 数值倍率
+
+每名玩家保存：
+
+```text
+playerId
+name
+ready
+connected
+```
+
+### `src/roomManager.js`
+
+保存服务器中的全部房间：
+
+```text
+Map<房间码, Room>
+```
+
+负责：
+
+- 生成房间码
+- 创建房间
+- 查找房间
+- 加入房间
+- 根据连接查找玩家
+- 删除空房间
+
+### `test/room-test.js`
+
+双客户端集成测试：
+
+1. 房主创建房间
+2. 客户端加入
+3. 双方准备
+4. 房主开始游戏
+5. 客户端发送战斗命令
+6. 房主广播战斗事件
+
+---
+
+## 3. 统一消息格式
+
+WebSocket 中传输的是 JSON 文本：
+
+```json
+{
+  "type": "消息名称",
+  "fields": [
+    "字段1",
+    "字段2"
+  ]
+}
+```
+
+字段说明：
+
+- `type`：消息名称
+- `fields`：按顺序排列的字符串参数
+
+布尔值使用字符串：
+
+```text
+"1" = true
+"0" = false
+```
+
+数字也使用字符串：
+
+```json
+{
+  "type": "READY",
+  "fields": ["1"]
+}
+```
+
+注意：Node 使用字符串 `"READY"`。  
+C++ 内部可能使用数字枚举，但转换为 JSON 时应发送相同字符串名称。
+
+---
+
+## 4. 客户端发送给服务器的消息
+
+### 4.1 `HELLO`
+
+作用：客户端自我介绍。
+
+```json
+{
+  "type": "HELLO",
+  "fields": ["Alice"]
+}
+```
+
+字段：
+
+```text
+fields[0] = 玩家名称
+```
+
+服务器返回：
+
+```json
+{
+  "type": "WELCOME",
+  "fields": ["Connected to ShatteredSpire relay"]
+}
+```
+
+当前实现会在 WebSocket 刚连接时发送一次 `WELCOME`，收到 `HELLO` 时再返回一次，因此客户端可能收到两个 `WELCOME`。
+
+---
+
+### 4.2 `CREATE_ROOM`
+
+作用：房主创建房间。
+
+```json
+{
+  "type": "CREATE_ROOM",
+  "fields": ["Host"]
+}
+```
+
+字段：
+
+```text
+fields[0] = 房主名称
+```
+
+服务器直接返回：
+
+```json
+{
+  "type": "ROOM_CREATED",
+  "fields": ["A7K2F1", "0"]
+}
+```
+
+字段：
+
+```text
+fields[0] = 房间码
+fields[1] = 房主 playerId，固定为 0
+```
+
+随后服务器向房间广播 `ROOM_STATE`。
+
+如果创建者已经在其他房间：
+
+```json
+{
+  "type": "REJECT",
+  "fields": [
+    "ALREADY_IN_ROOM",
+    "Leave the current room first"
+  ]
+}
+```
+
+---
+
+### 4.3 `JOIN_ROOM`
+
+作用：客户端使用房间码加入房间。
+
+```json
+{
+  "type": "JOIN_ROOM",
+  "fields": ["A7K2F1", "Alice"]
+}
+```
+
+字段：
+
+```text
+fields[0] = 房间码
+fields[1] = 玩家名称
+```
+
+成功后，服务器向房间所有玩家广播最新 `ROOM_STATE`。
+
+失败示例：
+
+```json
+{
+  "type": "REJECT",
+  "fields": [
+    "ROOM_NOT_FOUND",
+    "Unable to join room"
+  ]
+}
+```
+
+可能错误：
+
+```text
+ROOM_NOT_FOUND
+ROOM_FULL
+ROOM_ALREADY_STARTED
+PLAYER_ALREADY_IN_ROOM
+```
+
+---
+
+### 4.4 `READY`
+
+作用：准备或取消准备。
+
+准备：
+
+```json
+{
+  "type": "READY",
+  "fields": ["1"]
+}
+```
+
+取消准备：
+
+```json
+{
+  "type": "READY",
+  "fields": ["0"]
+}
+```
+
+服务器修改准备状态后广播新的 `ROOM_STATE`。
+
+---
+
+### 4.5 `START_REQUEST`
+
+作用：房主请求开始游戏。
+
+```json
+{
+  "type": "START_REQUEST",
+  "fields": []
+}
+```
+
+服务器检查：
+
+- 发送者是不是房主
+- 是否至少有两名玩家
+- 所有玩家是否已连接
+- 所有玩家是否已准备
+
+失败示例：
+
+```json
+{
+  "type": "REJECT",
+  "fields": [
+    "PLAYERS_NOT_READY",
+    "Players are not ready"
+  ]
+}
+```
+
+或：
+
+```json
+{
+  "type": "REJECT",
+  "fields": [
+    "NOT_HOST",
+    "Only the host can start"
+  ]
+}
+```
+
+---
+
+### 4.6 `GAME_MESSAGE`
+
+作用：发送战斗操作或战斗结果。
+
+> 注意：下面展示的是当前Node中继代码仍在使用的旧位置参数格式。  
+> 多效果卡牌统一使用本文末尾“结构化战斗消息标准”中的`payload + events[]`格式。
+
+普通客户端出牌：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["PLAY_CARD", "3", "0"]
+}
+```
+
+字段含义：
+
+```text
+PLAY_CARD
+手牌下标 3
+目标下标 0
+```
+
+Node 会在最前面加入发送者 `playerId`：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["1", "PLAY_CARD", "3", "0"]
+}
+```
+
+字段含义：
+
+```text
+发送者 playerId = 1
+动作 = PLAY_CARD
+手牌下标 = 3
+目标下标 = 0
+```
+
+当前转发规则：
+
+```text
+普通客户端 → Node → 房主
+房主       → Node → 其他所有客户端
+```
+
+房主发送战斗事件：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["EVENT", "DAMAGE", "7"]
+}
+```
+
+其他客户端收到：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["0", "EVENT", "DAMAGE", "7"]
+}
+```
+
+当前版本还不支持只发送给某一玩家的私有手牌消息。
+
+---
+
+### 4.7 `LEAVE`
+
+作用：主动离开房间。
+
+```json
+{
+  "type": "LEAVE",
+  "fields": []
+}
+```
+
+普通玩家离开后，服务器广播新的 `ROOM_STATE`。  
+房主离开时，整个房间关闭。
+
+---
+
+### 4.8 `PING`
+
+作用：检查连接是否仍然存在。
+
+```json
+{
+  "type": "PING",
+  "fields": []
+}
+```
+
+---
+
+## 5. 服务器发送给客户端的消息
+
+### 5.1 `WELCOME`
+
+```json
+{
+  "type": "WELCOME",
+  "fields": ["Connected to ShatteredSpire relay"]
+}
+```
+
+表示 WebSocket 连接成功。
+
+---
+
+### 5.2 `ROOM_CREATED`
+
+```json
+{
+  "type": "ROOM_CREATED",
+  "fields": ["A7K2F1", "0"]
+}
+```
+
+```text
+fields[0] = 房间码
+fields[1] = 房主 playerId
+```
+
+---
+
+### 5.3 `ROOM_STATE`
+
+完整房间状态示例：
+
+```json
+{
+  "type": "ROOM_STATE",
+  "fields": [
+    "A7K2F1",
+    "COOP_VS_CPU",
+    "0",
+    "1",
+    "2",
+    "0",
+    "Host",
+    "1",
+    "1",
+    "1",
+    "Alice",
+    "0",
+    "1"
+  ]
+}
+```
+
+固定字段：
+
+| 下标 | 含义 | 示例 |
+|---|---|---|
+| `fields[0]` | 房间码 | `A7K2F1` |
+| `fields[1]` | 游戏模式 | `COOP_VS_CPU` |
+| `fields[2]` | 游戏是否开始 | `0` |
+| `fields[3]` | CPU 数值倍率 | `1` |
+| `fields[4]` | 玩家数量 | `2` |
+
+之后每名玩家占四个字段：
+
+```text
+[playerId, name, ready, connected]
+```
+
+#### 玩家0
+
+```text
+fields[5]  playerId
+fields[6]  name
+fields[7]  ready
+fields[8]  connected
+```
+
+#### 玩家1
+
+```text
+fields[9]  playerId
+fields[10] name
+fields[11] ready
+fields[12] connected
+```
+
+#### 玩家2
+
+```text
+fields[13] playerId
+fields[14] name
+fields[15] ready
+fields[16] connected
+```
+
+#### 玩家3
+
+```text
+fields[17] playerId
+fields[18] name
+fields[19] ready
+fields[20] connected
+```
+
+#### 玩家4
+
+```text
+fields[21] playerId
+fields[22] name
+fields[23] ready
+fields[24] connected
+```
+
+---
+
+### 5.4 `START`
+
+```json
+{
+  "type": "START",
+  "fields": [
+    "COOP_VS_CPU",
+    "123456789",
+    "3",
+    "3"
+  ]
+}
+```
+
+| 下标 | 含义 |
+|---|---|
+| `fields[0]` | 游戏模式 |
+| `fields[1]` | 随机种子 |
+| `fields[2]` | 玩家数量 |
+| `fields[3]` | CPU 数值倍率 |
+
+当前 CPU 规则：
+
+- CPU 永远只有一个
+- CPU 数值倍率等于玩家人数
+
+例如三名玩家：
+
+```text
+CPU 生命和关键数值放大 3 倍
+```
+
+---
+
+### 5.5 `REJECT`
+
+```json
+{
+  "type": "REJECT",
+  "fields": ["ROOM_FULL", "Unable to join room"]
+}
+```
+
+```text
+fields[0] = 错误码
+fields[1] = 错误说明
+```
+
+---
+
+### 5.6 `PONG`
+
+```json
+{
+  "type": "PONG",
+  "fields": []
+}
+```
+
+回复 `PING`。
+
+---
+
+### 5.7 `LEFT_ROOM`
+
+```json
+{
+  "type": "LEFT_ROOM",
+  "fields": []
+}
+```
+
+表示服务器确认玩家已离开房间。
+
+---
+
+## 6. 完整流程
+
+### 第一步：连接
+
+服务器发送：
+
+```json
+{
+  "type": "WELCOME",
+  "fields": ["Connected to ShatteredSpire relay"]
+}
+```
+
+### 第二步：创建房间
+
+房主发送：
+
+```json
+{
+  "type": "CREATE_ROOM",
+  "fields": ["Host"]
+}
+```
+
+服务器返回：
+
+```json
+{
+  "type": "ROOM_CREATED",
+  "fields": ["A7K2F1", "0"]
+}
+```
+
+随后广播：
+
+```json
+{
+  "type": "ROOM_STATE",
+  "fields": [
+    "A7K2F1",
+    "COOP_VS_CPU",
+    "0",
+    "1",
+    "1",
+    "0",
+    "Host",
+    "0",
+    "1"
+  ]
+}
+```
+
+### 第三步：客户端加入
+
+Alice 发送：
+
+```json
+{
+  "type": "JOIN_ROOM",
+  "fields": ["A7K2F1", "Alice"]
+}
+```
+
+服务器广播：
+
+```json
+{
+  "type": "ROOM_STATE",
+  "fields": [
+    "A7K2F1",
+    "COOP_VS_CPU",
+    "0",
+    "1",
+    "2",
+    "0",
+    "Host",
+    "0",
+    "1",
+    "1",
+    "Alice",
+    "0",
+    "1"
+  ]
+}
+```
+
+### 第四步：双方准备
+
+双方分别发送：
+
+```json
+{
+  "type": "READY",
+  "fields": ["1"]
+}
+```
+
+最终广播：
+
+```json
+{
+  "type": "ROOM_STATE",
+  "fields": [
+    "A7K2F1",
+    "COOP_VS_CPU",
+    "0",
+    "1",
+    "2",
+    "0",
+    "Host",
+    "1",
+    "1",
+    "1",
+    "Alice",
+    "1",
+    "1"
+  ]
+}
+```
+
+### 第五步：房主开始
+
+房主发送：
+
+```json
+{
+  "type": "START_REQUEST",
+  "fields": []
+}
+```
+
+服务器广播：
+
+```json
+{
+  "type": "START",
+  "fields": ["COOP_VS_CPU", "123456789", "2", "2"]
+}
+```
+
+### 第六步：客户端出牌
+
+Alice 发送：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["PLAY_CARD", "3", "0"]
+}
+```
+
+房主收到：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["1", "PLAY_CARD", "3", "0"]
+}
+```
+
+### 第七步：房主广播结果
+
+房主发送：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["EVENT", "DAMAGE", "7"]
+}
+```
+
+其他客户端收到：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "fields": ["0", "EVENT", "DAMAGE", "7"]
+}
+```
+
+---
+
+## 7. 常用错误码
+
+| 错误码 | 含义 |
+|---|---|
+| `INVALID_JSON` | 数据不是合法 JSON |
+| `INVALID_MESSAGE` | 缺少 `type` 或消息结构错误 |
+| `NOT_IN_ROOM` | 玩家还没有加入房间 |
+| `ROOM_NOT_FOUND` | 房间码不存在 |
+| `ROOM_FULL` | 房间已有五名玩家 |
+| `ROOM_ALREADY_STARTED` | 游戏已开始，不能加入或准备 |
+| `PLAYERS_NOT_READY` | 还有玩家未准备 |
+| `NOT_HOST` | 只有房主可以开始 |
+| `GAME_NOT_STARTED` | 游戏尚未开始 |
+| `ROOM_CLOSED` | 房主离开或房间关闭 |
+
+---
+
+## 8. 运行与测试
+
+### 启动服务器
+
+```powershell
+cd "E:\同济大学\程序设计范式\期末游戏设计\ShatteredSpire\server"
+npm start
+```
+
+启动成功应显示：
+
+```text
+WebSocket room relay listening on ws://0.0.0.0:34567
+```
+
+### 房间集成测试
+
+另开终端：
+
+```powershell
+cd "E:\同济大学\程序设计范式\期末游戏设计\ShatteredSpire\server"
+npm run test:room
+```
+
+测试内容：
+
+- 房主创建房间
+- 客户端加入房间
+- 双方准备
+- 房主开始游戏
+- 客户端向房主发送战斗消息
+- 房主向客户端广播战斗事件
+
+---
+
+## 9. 当前限制
+
+当前 Node 工程尚未实现：
+
+- 私有手牌定向发送
+- 断线重连
+- 房间密码
+- 观战
+- PVP
+- 公网 WSS
+- 自动房间发现
+
+当前版本只实现：
+
+```text
+多人合作对抗一个 CPU
+房间创建和加入
+最多五人
+准备与开始
+基础战斗消息转发
+```
+
+---
+
+## 10. 结构化多效果战斗消息标准
+
+位置参数格式无法清晰表达“一张牌产生多个不同效果”，因此战斗消息采用：
+
+```text
+type + payload
+```
+
+房间消息仍然使用：
+
+```text
+type + fields
+```
+
+### 10.1 客户端出牌
+
+客户端只发送操作意图，不发送卡牌效果：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "payload": {
+    "action": "PLAY_CARD",
+    "sequence": 17,
+    "handIndex": 3,
+    "target": {
+      "side": "ENEMY",
+      "index": 0
+    }
+  }
+}
+```
+
+字段：
+
+| 字段 | 含义 |
+|---|---|
+| `action` | 动作名称 |
+| `sequence` | 客户端递增的操作序号 |
+| `handIndex` | 手牌下标 |
+| `target.side` | `PLAYER`或`ENEMY` |
+| `target.index` | 目标玩家或战斗内敌人下标 |
+
+`CPU`表示控制器，不是目标类别，因此不使用`side: "CPU"`。
+
+### 10.2 Node转发给房主
+
+Node在消息外层添加发送者：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "senderPlayerId": 1,
+  "payload": {
+    "action": "PLAY_CARD",
+    "sequence": 17,
+    "handIndex": 3,
+    "target": {
+      "side": "ENEMY",
+      "index": 0
+    }
+  }
+}
+```
+
+Node不解释卡牌效果。
+
+### 10.3 结束回合
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "payload": {
+    "action": "END_TURN",
+    "sequence": 18
+  }
+}
+```
+
+### 10.4 房主返回多效果结果
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "senderPlayerId": 0,
+  "payload": {
+    "action": "PLAY_CARD_RESULT",
+    "sequence": 17,
+    "success": true,
+    "events": [],
+    "snapshot": {}
+  }
+}
+```
+
+`events`是数组。客户端通过：
+
+```text
+events.length
+```
+
+知道这次操作实际产生了多少个效果事件。
+
+客户端按照`eventIndex`顺序处理，不能自行根据`CardDef.effects`猜测。
+
+### 10.5 毒刃：伤害+中毒
+
+```json
+{
+  "action": "PLAY_CARD_RESULT",
+  "sequence": 17,
+  "success": true,
+  "events": [
+    {
+      "eventIndex": 0,
+      "type": "CARD_PLAYED",
+      "playerId": 1,
+      "cardId": "poison_blade",
+      "upgraded": false
+    },
+    {
+      "eventIndex": 1,
+      "type": "DAMAGE",
+      "target": {
+        "side": "ENEMY",
+        "index": 0
+      },
+      "amount": 4
+    },
+    {
+      "eventIndex": 2,
+      "type": "APPLY_STATUS",
+      "target": {
+        "side": "ENEMY",
+        "index": 0
+      },
+      "status": "POISON",
+      "stacks": 3
+    }
+  ]
+}
+```
+
+### 10.6 肾上腺素：抽牌+获得能量
+
+```json
+{
+  "action": "PLAY_CARD_RESULT",
+  "sequence": 19,
+  "success": true,
+  "events": [
+    {
+      "eventIndex": 0,
+      "type": "CARD_PLAYED",
+      "playerId": 1,
+      "cardId": "adrenaline",
+      "upgraded": false
+    },
+    {
+      "eventIndex": 1,
+      "type": "DRAW",
+      "playerId": 1,
+      "amount": 1
+    },
+    {
+      "eventIndex": 2,
+      "type": "GAIN_ENERGY",
+      "playerId": 1,
+      "amount": 1
+    }
+  ]
+}
+```
+
+`DRAW`事件只公开“抽了几张”。抽到的具体卡牌通过私有`HAND_STATE`发送。
+
+### 10.7 卸力：格挡+抽牌
+
+```json
+{
+  "events": [
+    {
+      "eventIndex": 0,
+      "type": "BLOCK",
+      "target": {
+        "side": "PLAYER",
+        "index": 1
+      },
+      "amount": 8
+    },
+    {
+      "eventIndex": 1,
+      "type": "DRAW",
+      "playerId": 1,
+      "amount": 1
+    }
+  ]
+}
+```
+
+### 10.8 支持的完整事件类型
+
+| 事件 | 关键字段 | 说明 |
+|---|---|---|
+| `CARD_PLAYED` | `playerId`、`cardId`、`upgraded` | 玩家打出卡牌 |
+| `DAMAGE` | `target`、`amount` | 实际伤害 |
+| `BLOCK` | `target`、`amount` | 实际获得格挡 |
+| `DRAW` | `playerId`、`amount` | 抽牌数量 |
+| `GAIN_ENERGY` | `playerId`、`amount` | 获得能量 |
+| `APPLY_STATUS` | `target`、`status`、`stacks` | 施加状态 |
+| `HEAL` | `target`、`amount` | 实际恢复生命 |
+| `POISON_TICK` | `target`、`amount` | 中毒结算伤害 |
+| `TURN_CHANGED` | `turn`、`activePlayerId`、`phase` | 回合切换 |
+| `GAME_ENDED` | `result` | 战斗结束 |
+
+### 10.9 多段和全体伤害
+
+多段攻击每段可以生成一个`DAMAGE`事件。
+
+例如双斩：
+
+```text
+DAMAGE 5
+DAMAGE 5
+```
+
+全体攻击每个敌人可以生成一个独立`DAMAGE`事件，便于UI分别播放动画。
+
+### 10.10 私有手牌消息
+
+```json
+{
+  "type": "GAME_MESSAGE_TO",
+  "targetPlayerId": 1,
+  "senderPlayerId": 0,
+  "payload": {
+    "action": "HAND_STATE",
+    "sequence": 20,
+    "hand": [
+      {
+        "cardId": "strike",
+        "upgraded": false
+      },
+      {
+        "cardId": "defend",
+        "upgraded": true
+      }
+    ],
+    "drawCount": 7,
+    "discardCount": 3,
+    "exhaustCount": 1
+  }
+}
+```
+
+Node必须验证：
+
+- 发送者是不是房主
+- 目标玩家是否在同一房间
+
+然后只发给`targetPlayerId`对应的玩家。
+
+### 10.11 客户端处理规则
+
+客户端收到`PLAY_CARD_RESULT`后：
+
+1. 检查`sequence`是否对应当前操作。
+2. 按顺序遍历`payload.events`。
+3. 根据`event.type`播放效果或更新状态。
+4. 应用公开`snapshot`。
+5. 等待自己的`HAND_STATE`更新具体手牌。
+
+客户端不能自己执行卡牌效果。
+
+### 10.12 房主处理规则
+
+房主收到`GAME_MESSAGE`后：
+
+1. 检查`action`。
+2. 检查`sequence`是否重复。
+3. 检查`sequence`是否属于该玩家。
+4. 检查`senderPlayerId`是否等于`battle.activeIndex()`。
+5. `PLAY_CARD`调用`battle.playCard()`。
+6. `END_TURN`调用`battle.endTurn()`。
+7. 从Battle获取完整实际事件。
+8. 生成`events`数组。
+9. 广播结果和公开快照。
+10. 向每名玩家定向发送自己的`HAND_STATE`。
+
+当前C++`BattleEvent`只记录两种伤害事件，因此后续必须扩展事件类型，覆盖所有卡牌效果。

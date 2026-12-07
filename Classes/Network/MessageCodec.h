@@ -1,5 +1,11 @@
 #pragma once
 
+// 最终架构状态：
+//   本文件属于旧的TCP直连方案，WebSocket最终主流程不接入。
+//   WebSocket的onMessage已经保证完整消息边界。
+//   最终应改由NetworkJsonCodec完成NetworkMessage和JSON之间的转换。
+//   当前实现暂时保留用于编译和协议测试，迁移稳定后再从CMake移除。
+
 // ============================================================================
 // MessageCodec.h
 //
@@ -23,3 +29,43 @@
 //   - 拒绝字段长度越界或存在尾随垃圾的帧。
 //   - 解码错误后应清空缓冲区并通知上层断开该客户端。
 // ============================================================================
+#pragma once
+
+#include "Network/NetworkTypes.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace network {
+
+    constexpr std::size_t kMaxFrameSize = 64U * 1024U;
+
+    std::vector<std::uint8_t> encodeMessage(
+        const NetworkMessage& message,
+        std::string* error = nullptr);
+
+    class StreamDecoder final {
+    public:
+        void append(
+            const std::uint8_t* data,
+            std::size_t size);
+
+        bool next(
+            NetworkMessage* message,
+            std::string* error);
+
+        std::size_t bufferedBytes() const {
+            return buffer_.size();
+        }
+
+        void clear() {
+            buffer_.clear();
+        }
+
+    private:
+        std::vector<std::uint8_t> buffer_;
+    };
+
+}  // namespace network
