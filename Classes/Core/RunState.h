@@ -63,24 +63,34 @@ struct RunState
         resetPlayers(std::vector<std::string>{ newCharacterId }, initialHp, newseed);
     }
 
-    // 多人开局：每人一个角色 id
-    void resetPlayers(const std::vector<std::string>& characterIds,
-                      int initialHp,
-                      std::uint32_t newseed)
+    // 多人开局：每人血量可不同（角色选择用，角色最大生命不同）
+    void resetPlayersWithHp(const std::vector<std::string>& characterIds,
+                            const std::vector<int>& maxHps,
+                            std::uint32_t newseed)
     {
         players.clear();
         cardBonus.clear();
         players.reserve(characterIds.size());
         std::uint32_t nextUid = 1;
-        for (const auto& id : characterIds) {
+        for (std::size_t i = 0; i < characterIds.size(); ++i) {
             PlayerRunState p;
-            p.uid         = nextUid++;          // 1,2,3… 与角色 id 无关
-            p.characterId = id;
-            p.maxHp = p.hp = initialHp;
+            p.uid         = nextUid++;
+            p.characterId = characterIds[i];
+            const int hp  = (i < maxHps.size() && maxHps[i] > 0) ? maxHps[i] : 80;
+            p.maxHp = p.hp = hp;
             players.push_back(std::move(p));
         }
         floor = 1;
         seed  = newseed;
+    }
+
+    // 多人开局：每人一个角色 id
+    void resetPlayers(const std::vector<std::string>& characterIds,
+                      int initialHp,
+                      std::uint32_t newseed)
+    {
+        std::vector<int> hps(characterIds.size(), initialHp);
+        resetPlayersWithHp(characterIds, hps, newseed);
     }
 
     // 传入同一次奖励的全部发放项。校验失败时，所有玩家的遗物保持原样。

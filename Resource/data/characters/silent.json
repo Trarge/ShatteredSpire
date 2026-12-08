@@ -1,0 +1,10 @@
+[
+    {
+        "id": "silent",
+        "name": "静默猎手",
+        "description": "毒与连击：用中毒和连续小刀慢慢磨死对手，血少但灵活。",
+        "maxHp": 70,
+        "energy": 3,
+        "unlocked": true
+    }
+]

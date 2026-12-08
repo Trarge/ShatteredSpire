@@ -1,0 +1,10 @@
+[
+    {
+        "id": "ironclad",
+        "name": "铁甲战士",
+        "description": "力量与消耗：靠堆力量打出高伤害，也能用遗物与格挡硬扛。",
+        "maxHp": 80,
+        "energy": 3,
+        "unlocked": true
+    }
+]
