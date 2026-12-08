@@ -14,6 +14,7 @@ class PileView;
 class CharacterView;
 class BlockBadge;
 class StatusBar;
+class TopBar;
 
 /**
  * @brief 战斗界面（第一版骨架）。
@@ -101,9 +102,10 @@ private:
     cocos2d::Label* _enemyLabel  = nullptr;
     cocos2d::Label* _intentLabel = nullptr;
     cocos2d::Label* _exhaustLabel = nullptr;
-    cocos2d::Label* _turnLabel   = nullptr;
     cocos2d::Label* _resultLabel = nullptr;
     cocos2d::Label* _tipLabel    = nullptr;
+
+    TopBar* _topBar = nullptr;
 
     PileView* _drawPile    = nullptr;
     PileView* _discardPile = nullptr;

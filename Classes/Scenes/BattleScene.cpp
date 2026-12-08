@@ -13,6 +13,7 @@
 #include "UI/BlockBadge.h"
 #include "UI/PileView.h"
 #include "UI/StatusBar.h"
+#include "UI/TopBar.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
@@ -123,30 +124,12 @@ void BattleScene::buildHud()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
 
-    // ---- 顶部：返回 + 回合 + 牌组 ----
-    auto backLabel = Label::createWithSystemFont("← 返回菜单", Theme::font(), 20);
-    backLabel->setColor(Theme::dim());
-    auto backItem = MenuItemLabel::create(backLabel, CC_CALLBACK_1(BattleScene::onBack, this));
-    auto backMenu = Menu::create(backItem, nullptr);
-    backMenu->setPosition(origin.x + 80, origin.y + 606);
-    this->addChild(backMenu, 10);
-
-    _turnLabel = Label::createWithSystemFont("", Theme::font(), 20);
-    _turnLabel->setColor(Theme::dim());
-    _turnLabel->setAnchorPoint(Vec2(1.0f, 0.5f));
-    _turnLabel->setPosition(origin.x + 790, origin.y + 606);
-    this->addChild(_turnLabel, 10);
-
-    const int deckCount = static_cast<int>(GameManager::getInstance().getRunState().local().deck.size());
-    auto deckLabel = Label::createWithSystemFont(
-        StringUtils::format("牌组 (%d)", deckCount), Theme::font(), 20);
-    deckLabel->setColor(Theme::text());
-    auto deckItem = MenuItemLabel::create(deckLabel, [this](Ref*) {
-        openCardPanel("牌组", GameManager::getInstance().getRunState().local().deck);
-    });
-    auto deckMenu = Menu::create(deckItem, nullptr);
-    deckMenu->setPosition(origin.x + 882, origin.y + 606);
-    this->addChild(deckMenu, 10);
+    // ---- 顶部数据栏：角色名 / 生命 / 金币 / 药水 / 牌组 / 回合 / 菜单 ----
+    _topBar = TopBar::create(
+        [this]() { openCardPanel("牌组", GameManager::getInstance().getRunState().local().deck); },
+        [this]() { SceneRouter::goTo(GameState::MENU); });
+    _topBar->setPosition(origin.x, origin.y + 592.0f);
+    this->addChild(_topBar, 12);
 
     // ---- 玩家面板 ----
     _playerLabel = Label::createWithSystemFont("", Theme::font(), 24);
@@ -225,10 +208,10 @@ void BattleScene::buildHud()
     _discardPile->setPosition(origin.x + 852, origin.y + 30);
     this->addChild(_discardPile, 5);
 
-    // 消耗堆没有实体牌，只显示数字（放顶部，避免被下沉的手牌挡住）
+    // 消耗/手牌计数：放左下角牌堆上方
     _exhaustLabel = Label::createWithSystemFont("", Theme::font(), 16);
     _exhaustLabel->setColor(Theme::dim());
-    _exhaustLabel->setPosition(origin.x + 560, origin.y + 606);
+    _exhaustLabel->setPosition(origin.x + 66, origin.y + 190);
     this->addChild(_exhaustLabel, 5);
 
     // ---- 手牌层（每次刷新整体重建，牌数少，开销可以忽略）----
@@ -410,7 +393,16 @@ void BattleScene::refreshStats()
         static_cast<int>(_battle->exhaustCountOf(local)),
         static_cast<int>(_battle->handCountOf(local))));
 
-    _turnLabel->setString(StringUtils::format("第 %d 回合", _battle->getTurn()));
+    // 顶部数据栏
+    if (_topBar != nullptr)
+    {
+        const auto& run = GameManager::getInstance().getRunState();
+        _topBar->setPlayer(displayName(me.id), me.hp, me.maxHp);
+        _topBar->setGold(run.local().money);
+        _topBar->setPotions(0);                                  // 药水系统还没做，先显示 3 个空槽
+        _topBar->setDeckCount(static_cast<int>(run.local().deck.size()));
+        _topBar->setTurn(_battle->getTurn());
+    }
 
     // 结算
     if (_battle->finished())
