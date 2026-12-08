@@ -124,6 +124,7 @@ list(APPEND GAME_HEADER
      Classes/Relic/RelicInstance.h
      Classes/Relic/RelicSystem.h
      Classes/Scenes/BattleScene.h
+     Classes/Scenes/CharacterSelectScene.h
      Classes/Scenes/LanLobbyScene.h
      Classes/Scenes/MainMenuScene.h
      Classes/Scenes/RewardScene.h
@@ -134,6 +135,8 @@ list(APPEND GAME_HEADER
      Classes/UI/PileView.h
      Classes/UI/StatusBar.h
      Classes/UI/TopBar.h
+     Classes/UI/RelicBar.h
+     Classes/UI/DisplaySettings.h
      Classes/UI/Theme.h
      )
 
@@ -156,6 +159,7 @@ list(APPEND GAME_SOURCE
      Classes/Relic/RelicDatabase.cpp
      Classes/Relic/RelicSystem.cpp
      Classes/Scenes/BattleScene.cpp
+     Classes/Scenes/CharacterSelectScene.cpp
      Classes/Scenes/LanLobbyScene.cpp
      Classes/Scenes/MainMenuScene.cpp
      Classes/Scenes/RewardScene.cpp
@@ -166,6 +170,8 @@ list(APPEND GAME_SOURCE
      Classes/UI/PileView.cpp
      Classes/UI/StatusBar.cpp
      Classes/UI/TopBar.cpp
+     Classes/UI/RelicBar.cpp
+     Classes/UI/DisplaySettings.cpp
      )
 
 if(ANDROID)
@@ -232,4 +238,14 @@ endif()
 if(LINUX OR WINDOWS)
     set(APP_RES_DIR "$<TARGET_FILE_DIR:${APP_NAME}>/Resources")
     cocos_copy_target_res(${APP_NAME} COPY_TO ${APP_RES_DIR} FOLDERS ${GAME_RES_FOLDER})
+
+    # 上面的拷贝挂在链接之后：只改图片/数据、不改代码时不会重新链接，拷贝就被跳过，
+    # 于是"改了图却看不到变化"。这里再加一个每次构建都执行的目标，保证资源始终同步。
+    # 注意：这里不能用 $<TARGET_FILE_DIR:${APP_NAME}>，否则会和 APP_NAME 形成依赖环。
+    add_custom_target(copy_resources ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${GAME_RES_FOLDER}"
+                "${CMAKE_BINARY_DIR}/bin/${APP_NAME}/$<CONFIG>/Resources"
+        COMMENT "同步 Resource 到输出目录")
+    add_dependencies(${APP_NAME} copy_resources)
 endif()

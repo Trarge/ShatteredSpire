@@ -20,8 +20,17 @@ public:
     // 受击反馈：泛红 + 抖动
     void playHit();
 
+    // 攻击前冲：dirX = +1 朝右、-1 朝左（前冲后自动回到原位）
+    void playAttack(float dirX);
+
     // 斩击特效：一道斜向红光 + 放射状火星
     void playSlash();
+
+    // 换成美术图：等比缩放塞进判定框，找不到图就保持白色占位
+    void setBodyImage(const std::string& path);
+
+    // 记录"原位"：受击/前冲结束后回到这里（不设则用当前坐标）
+    void setHomePosition(const cocos2d::Vec2& pos);
 
     // 命中判定（世界坐标）
     bool hitTest(const cocos2d::Vec2& worldPoint) const;
@@ -34,8 +43,13 @@ private:
     float _width  = 0.0f;
     float _height = 0.0f;
 
-    cocos2d::LayerColor* _body  = nullptr;   // 占位图（以后换 Sprite）
+    cocos2d::Vec2 _home;
+    bool _hasHome = false;
+
+    cocos2d::LayerColor* _body  = nullptr;   // 占位图（换图后隐藏）
     cocos2d::LayerColor* _flash = nullptr;   // 受击时的红光
+    cocos2d::DrawNode*   _border = nullptr;  // 占位边框（换图后隐藏）
+    cocos2d::Sprite*     _sprite = nullptr;  // 角色美术图
 };
 
 #endif // SHATTERED_SPIRE_UI_CHARACTER_VIEW_H

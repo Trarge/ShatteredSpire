@@ -2,6 +2,7 @@
 
 #include "Core/GameManager.h"
 #include "Scenes/MainMenuScene.h"
+#include "Scenes/CharacterSelectScene.h"
 #include "Scenes/BattleScene.h"
 #include "Scenes/RewardScene.h"
 
@@ -11,6 +12,9 @@ Scene* SceneRouter::create(GameState state)
 {
     switch (state)
     {
+    case GameState::CHARACTER:
+        return CharacterSelectScene::createScene();
+
     case GameState::BATTLE:
         return BattleScene::createScene();
 
