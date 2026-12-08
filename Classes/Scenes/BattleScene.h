@@ -15,6 +15,7 @@ class CharacterView;
 class BlockBadge;
 class StatusBar;
 class TopBar;
+class RelicBar;
 
 /**
  * @brief 战斗界面（第一版骨架）。
@@ -58,8 +59,26 @@ private:
         std::vector<std::uint32_t> discardUids;  // 操作前弃牌堆里的牌
     };
 
+    // 每个敌人一套界面：模型 + 名字 + 血条 + 意图 + 护甲 + 状态
+    struct EnemyUi
+    {
+        CharacterView* view   = nullptr;
+        cocos2d::Label* name  = nullptr;
+        cocos2d::Label* intent = nullptr;
+        cocos2d::DrawNode* hpBar = nullptr;
+        BlockBadge* shield = nullptr;
+        StatusBar*  status = nullptr;
+
+        float hpShown  = 0.0f;
+        float hpTarget = 0.0f;
+        int   maxHp    = 1;
+    };
+
     void setupBattle();     // 建一局 + 建战斗 + 加敌人 + start()
     void buildHud();        // 只建一次：背景、文字、按钮
+    void buildEnemyUi();    // 按当前敌人数量创建界面
+    void layoutEnemyUi();   // 多敌人横向排布
+    int  enemyIndexAt(const cocos2d::Vec2& worldPoint) const;   // 鼠标指着哪个敌人
     void refreshHud();      // 立即刷新（初始化用）
     void refreshStats();    // 只刷数值，不动手牌
     void refreshPileCounts();   // 只刷两个牌堆的数字
@@ -73,21 +92,31 @@ private:
     void onBattleAreaClicked();   // 选中卡牌后点战斗区域
     void openCardPanel(const std::string& title,
                        const std::vector<CardInstance>& cards);   // 查看牌组/牌堆
+    void showPanelPage(int page);   // 翻页：每页 15 张
     void closeCardPanel();
     void setPanelInteractive(bool enabled);
     void onCardClicked(int handIndex);
     void onMouseMove(cocos2d::EventMouse* event);
     void updateHover(int handIndex);
     void playSelected(int targetIndex);
+    void playUnplayableFeedback();   // 无法打出的牌：泛红抖动 + 飘字
     void cancelSelection();
     void showTip(const std::string& text);
     void showFloatingText(const std::string& text, const cocos2d::Vec2& pos,
                           const cocos2d::Color3B& color);   // 向上飘并淡出的文字
+    void animateAddedCards(const std::vector<CardInstance>& cards,
+                           const cocos2d::Vec2& target, float delay);  // 打出后生成的牌
     void showTurnBanner(const std::string& text, float delay, float hold = 0.35f);  // 屏幕中央的回合提示
     void setPlayerHpDisplay(int hp);   // 只改玩家血量的显示（血条 + 文字）
-    int totalEnemyHp() const;
     void onEndTurn(cocos2d::Ref* sender);
     void onBack(cocos2d::Ref* sender);
+
+    // ---- 战斗内菜单（右上角「菜单」）----
+    void buildPauseMenu();
+    void showPauseMenu();
+    void hidePauseMenu();
+    void showPauseSettings(bool show);
+    void refreshPauseSettingsButtons();
     void onKeyPressed(cocos2d::EventKeyboard::KeyCode code, cocos2d::Event* event);
 
     static const char* displayName(const std::string& characterId);
@@ -95,17 +124,16 @@ private:
     std::unique_ptr<Battle> _battle;
 
     cocos2d::DrawNode* _playerHpBar = nullptr;
-    cocos2d::DrawNode* _enemyHpBar  = nullptr;
 
     cocos2d::Label* _playerLabel = nullptr;
     cocos2d::Label* _energyLabel = nullptr;
-    cocos2d::Label* _enemyLabel  = nullptr;
-    cocos2d::Label* _intentLabel = nullptr;
-    cocos2d::Label* _exhaustLabel = nullptr;
+    cocos2d::Sprite* _energyOrb  = nullptr;   // 能量球底图
     cocos2d::Label* _resultLabel = nullptr;
     cocos2d::Label* _tipLabel    = nullptr;
+    cocos2d::Label* _previewLabel = nullptr;   // 瞄准敌人时的伤害预览
 
     TopBar* _topBar = nullptr;
+    RelicBar* _relicBar = nullptr;   // 左上角：当前拥有的遗物
 
     PileView* _drawPile    = nullptr;
     PileView* _discardPile = nullptr;
@@ -114,20 +142,15 @@ private:
     cocos2d::Vec2 _cursor;                    // 最近一次鼠标位置
 
     CharacterView* _playerView = nullptr;
-    CharacterView* _enemyView  = nullptr;
+    std::vector<EnemyUi> _enemiesUi;
 
     BlockBadge* _playerShield = nullptr;
-    BlockBadge* _enemyShield  = nullptr;
     StatusBar*  _playerStatus = nullptr;
-    StatusBar*  _enemyStatus  = nullptr;
 
     // 血条平滑显示：数值向目标值缓动，而不是瞬间跳变
     float _playerHpShown  = 0.0f;
-    float _enemyHpShown   = 0.0f;
     float _playerHpTarget = 0.0f;
-    float _enemyHpTarget  = 0.0f;
     int   _playerMaxHp    = 1;
-    int   _enemyMaxHp     = 1;
     bool  _barsInitialized = false;
 
     cocos2d::Node* _handLayer = nullptr;
@@ -141,11 +164,30 @@ private:
     cocos2d::EventListenerTouchOneByOne* _panelBodyListener = nullptr;
     cocos2d::Menu* _panelCloseMenu = nullptr;
     std::vector<CardView*> _panelCards;
+
+    // 翻页
+    std::vector<CardInstance> _panelData;
+    int _panelPage = 0;
+    cocos2d::Node* _panelCardLayer = nullptr;
+    cocos2d::Label* _panelPageLabel = nullptr;
+    cocos2d::Menu* _panelPrevMenu = nullptr;
+    cocos2d::Menu* _panelNextMenu = nullptr;
     int _selected = -1;      // 当前选中的手牌下标，-1 表示没选
     int _hovered  = -1;      // 鼠标悬停的手牌下标，-1 表示没悬停
     bool _previewing = false; // 选中的牌是否已移到战斗区域上方
     float _inputLock = 0.0f;  // 受击动画期间的输入锁，>0 时不响应出牌/结束回合
     bool _rewardScheduled = false;   // 胜利后只跳转一次奖励界面
+
+    // 战斗内菜单
+    bool _pauseOpen = false;
+    cocos2d::Node* _pausePanel = nullptr;
+    cocos2d::Node* _pauseMain = nullptr;
+    cocos2d::Node* _pauseSettings = nullptr;
+    cocos2d::Menu* _pauseMainMenu = nullptr;
+    cocos2d::Menu* _pauseSettingsMenu = nullptr;
+    cocos2d::EventListenerTouchOneByOne* _pauseMask = nullptr;
+    cocos2d::Label* _pauseWindowLabel = nullptr;
+    cocos2d::Label* _pauseFullLabel = nullptr;
 };
 
 #endif // SHATTERED_SPIRE_BATTLE_SCENE_H

@@ -10,6 +10,32 @@ USING_NS_CC;
 
 namespace
 {
+    // 按 UTF-8 拆成单个字符，中文一个字一个元素，用于逐字换行
+    std::vector<std::string> splitUtf8(const std::string& text)
+    {
+        std::vector<std::string> out;
+        std::size_t i = 0;
+        while (i < text.size())
+        {
+            const unsigned char c = static_cast<unsigned char>(text[i]);
+            std::size_t len = 1;
+            if ((c & 0xE0) == 0xC0)      len = 2;
+            else if ((c & 0xF0) == 0xE0) len = 3;
+            else if ((c & 0xF8) == 0xF0) len = 4;
+            if (i + len > text.size())   len = 1;
+
+            out.push_back(text.substr(i, len));
+            i += len;
+        }
+        return out;
+    }
+
+    // 估算字符宽度：中文按字号算，数字/字母按 7px
+    float charWidth(const std::string& ch)
+    {
+        return (ch.size() >= 3) ? 13.0f : 7.0f;
+    }
+
     Color3B colorOfType(CardType type)
     {
         switch (type)
@@ -132,7 +158,15 @@ void CardView::refreshText()
 {
     const int cost = (_inst.upgraded && _def.costUpgraded >= 0) ? _def.costUpgraded : _def.cost;
 
-    _cost->setString(std::to_string(cost));
+    // X 费牌（旋风斩等）：费用位显示 X，不能显示 -1
+    if (_def.xCost || cost < 0)
+    {
+        _cost->setString("X");
+    }
+    else
+    {
+        _cost->setString(std::to_string(cost));
+    }
     _name->setString(_def.name + (_inst.upgraded ? "+" : ""));
     _type->setString(labelOfType(_def.type));
     rebuildDescription();
@@ -149,54 +183,82 @@ void CardView::rebuildDescription()
 
     const float maxWidth   = kWidth - 16.0f;
     const float lineHeight = 16.0f;
+    const int   maxLines   = 5;
 
-    float cursorX = 0.0f;
-    float cursorY = 0.0f;
+    float lineX = 0.0f;     // 本行已经排到的 x
+    int   line  = 0;        // 当前行号
+    bool  truncated = false;
 
-    auto addLabel = [&](const std::string& text, const Color3B& color) {
-        if (text.empty())
+    // 把一段同色文字逐字排进当前行；放不下就换行，超过行数就截断
+    auto addRun = [&](const std::string& text, const Color3B& color) {
+        if (text.empty() || truncated)
         {
             return;
         }
 
-        auto label = Label::createWithSystemFont(text, Theme::font(), 13);
-        label->setColor(color);
-        label->setAnchorPoint(Vec2(0.0f, 1.0f));
+        std::string buffer;
+        float bufferWidth = 0.0f;
 
-        const Size size = label->getContentSize();
-        if (cursorX > 0.0f && cursorX + size.width > maxWidth)
+        auto flush = [&]() {
+            if (buffer.empty() || line >= maxLines)
+            {
+                return;
+            }
+            auto label = Label::createWithSystemFont(buffer, Theme::font(), 13);
+            label->setColor(color);
+            label->setAnchorPoint(Vec2(0.0f, 1.0f));
+            label->setPosition(Vec2(lineX, -line * lineHeight));
+            _descLayer->addChild(label);
+
+            lineX += label->getContentSize().width;
+            buffer.clear();
+            bufferWidth = 0.0f;
+        };
+
+        for (const auto& ch : splitUtf8(text))
         {
-            cursorX = 0.0f;
-            cursorY += lineHeight;
+            const float w = charWidth(ch);
+
+            if (lineX + bufferWidth + w > maxWidth)
+            {
+                flush();
+                lineX = 0.0f;
+                ++line;
+                if (line >= maxLines)
+                {
+                    truncated = true;
+                    return;
+                }
+            }
+
+            buffer += ch;
+            bufferWidth += w;
         }
 
-        label->setPosition(Vec2(cursorX, -cursorY));
-        _descLayer->addChild(label);
-
-        cursorX += size.width;
+        flush();
     };
 
     const std::string& text = _def.description;
     std::size_t pos = 0;
 
-    while (pos < text.size())
+    while (pos < text.size() && !truncated)
     {
         const std::size_t open = text.find('{', pos);
         if (open == std::string::npos)
         {
-            addLabel(text.substr(pos), Theme::text());
+            addRun(text.substr(pos), Theme::text());
             break;
         }
 
         if (open > pos)
         {
-            addLabel(text.substr(pos, open - pos), Theme::text());
+            addRun(text.substr(pos, open - pos), Theme::text());
         }
 
         const std::size_t close = text.find('}', open);
         if (close == std::string::npos)
         {
-            addLabel(text.substr(open), Theme::text());
+            addRun(text.substr(open), Theme::text());
             break;
         }
 
@@ -222,10 +284,28 @@ void CardView::rebuildDescription()
                 color = Color3B(232, 108, 108);   // 变低：红色
             }
 
-            addLabel(std::to_string(shown), color);
+            addRun(std::to_string(shown), color);
+        }
+        else if (!_def.effects.empty() && _def.effects.front().type == EffectType::DAMAGE)
+        {
+            // 有些牌用 {1} 表示"次数"（如 猛击、回旋剑），但 effects 里只有一条带 times 的伤害
+            addRun(std::to_string(std::max(1, _def.effects.front().times)), Theme::text());
         }
 
         pos = close + 1;
+    }
+
+    // 被截断时补一个省略号
+    if (truncated && line < maxLines)
+    {
+        auto dots = Label::createWithSystemFont("…", Theme::font(), 13);
+        dots->setColor(Theme::text());
+        dots->setAnchorPoint(Vec2(0.0f, 1.0f));
+        if (lineX + 13.0f <= maxWidth)
+        {
+            dots->setPosition(Vec2(lineX, -line * lineHeight));
+            _descLayer->addChild(dots);
+        }
     }
 }
 

@@ -1,6 +1,9 @@
 #include "Scenes/MainMenuScene.h"
 
+#include <algorithm>
+
 #include "Scenes/SceneRouter.h"
+#include "UI/DisplaySettings.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
@@ -25,52 +28,172 @@ bool MainMenuScene::init()
     const auto center  = Vec2(origin.x + winSize.width * 0.5f,
                               origin.y + winSize.height * 0.5f);
 
-    // 背景
-    auto bg = LayerColor::create(Color4B(Theme::bg()), winSize.width, winSize.height);
-    bg->setPosition(origin);
-    this->addChild(bg, -1);
+    // 背景图（3:2，铺满屏幕；找不到图时退回纯色）
+    auto bgSprite = Sprite::create("ui/menu/bg_menu.jpg");
+    if (bgSprite != nullptr)
+    {
+        const Size size = bgSprite->getContentSize();
+        const float scale = std::max(winSize.width / size.width, winSize.height / size.height);
+        bgSprite->setScale(scale);
+        bgSprite->setPosition(center);
+        this->addChild(bgSprite, -2);
+    }
+    else
+    {
+        auto bg = LayerColor::create(Color4B(Theme::bg()), winSize.width, winSize.height);
+        bg->setPosition(origin);
+        this->addChild(bg, -2);
+    }
 
-    // 标题
-    auto title = Label::createWithSystemFont("杀戮尖塔", Theme::font(), 72);
-    title->setColor(Theme::gold());
-    title->setPosition(center.x, center.y + 150);
+    // 标题：金色 + 深色描边 + 投影 + 字距，做成艺术字的感觉
+    auto title = Label::createWithSystemFont("杀戮尖塔", Theme::font(), 96);
+    title->setColor(Color3B(240, 202, 126));
+    title->enableOutline(Color4B(58, 30, 8, 255), 7);
+    title->enableShadow(Color4B(0, 0, 0, 210), Size(5, -5), 8);
+    title->setAdditionalKerning(10.0f);
+    title->setPosition(center.x, center.y + 186);
     this->addChild(title, 1);
 
-    auto subtitle = Label::createWithSystemFont("SLAY THE SPIRE", Theme::font(), 22);
-    subtitle->setColor(Theme::dim());
-    subtitle->setPosition(center.x, center.y + 92);
-    this->addChild(subtitle, 1);
-
     // 按钮
-    auto startLabel = Label::createWithSystemFont("开始游戏", Theme::font(), 30);
+    auto startLabel = Label::createWithSystemFont("开始游戏", Theme::font(), 34);
     startLabel->setColor(Theme::text());
+    startLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+    startLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
     auto startItem = MenuItemLabel::create(startLabel, CC_CALLBACK_1(MainMenuScene::onStartGame, this));
 
-    auto quitLabel = Label::createWithSystemFont("退出", Theme::font(), 26);
-    quitLabel->setColor(Theme::dim());
+    auto settingsLabel = Label::createWithSystemFont("设置", Theme::font(), 28);
+    settingsLabel->setColor(Color3B(216, 210, 200));
+    settingsLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+    settingsLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
+    auto settingsItem = MenuItemLabel::create(settingsLabel, [this](Ref*) { showSettings(); });
+
+    auto quitLabel = Label::createWithSystemFont("退出", Theme::font(), 28);
+    quitLabel->setColor(Color3B(216, 210, 200));
+    quitLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+    quitLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
     auto quitItem = MenuItemLabel::create(quitLabel, CC_CALLBACK_1(MainMenuScene::onQuit, this));
 
-    auto menu = Menu::create(startItem, quitItem, nullptr);
-    menu->alignItemsVerticallyWithPadding(22);
-    menu->setPosition(center.x, center.y - 60);
+    auto menu = Menu::create(startItem, settingsItem, quitItem, nullptr);
+    menu->alignItemsVerticallyWithPadding(26);
+    menu->setPosition(center.x, center.y - 70);
     this->addChild(menu, 1);
-
-    auto hint = Label::createWithSystemFont("空格 / 回车：开始游戏    Esc：退出", Theme::font(), 16);
-    hint->setColor(Theme::dim());
-    hint->setPosition(center.x, origin.y + 28);
-    this->addChild(hint, 1);
 
     auto listener = EventListenerKeyboard::create();
     listener->onKeyPressed = CC_CALLBACK_2(MainMenuScene::onKeyPressed, this);
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
 
+    buildSettingsPanel();
+
     return true;
+}
+
+void MainMenuScene::buildSettingsPanel()
+{
+    _settingsPanel = Node::create();
+    this->addChild(_settingsPanel, 50);
+
+    // 遮罩：挡住背后的按钮
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 190), 2400, 2400);
+    mask->setPosition(-720, -880);
+    _settingsPanel->addChild(mask, 0);
+
+    auto maskListener = EventListenerTouchOneByOne::create();
+    maskListener->setSwallowTouches(true);
+    maskListener->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
+    _settingsMask = maskListener;
+
+    // 面板
+    auto panel = LayerColor::create(Color4B(Theme::panel()), 440, 250);
+    panel->setPosition(260, 195);
+    _settingsPanel->addChild(panel, 1);
+
+    auto border = DrawNode::create();
+    border->drawRect(Vec2(260, 195), Vec2(700, 445), Color4F(Color3B(96, 90, 78)));
+    _settingsPanel->addChild(border, 2);
+
+    auto title = Label::createWithSystemFont("设置", Theme::font(), 30);
+    title->setColor(Theme::gold());
+    title->setPosition(480, 410);
+    _settingsPanel->addChild(title, 3);
+
+    auto modeTitle = Label::createWithSystemFont("显示模式", Theme::font(), 20);
+    modeTitle->setColor(Theme::text());
+    modeTitle->setAnchorPoint(Vec2(0.0f, 0.5f));
+    modeTitle->setPosition(300, 340);
+    _settingsPanel->addChild(modeTitle, 3);
+
+    _windowLabel = Label::createWithSystemFont("窗口", Theme::font(), 24);
+    _fullLabel   = Label::createWithSystemFont("全屏", Theme::font(), 24);
+
+    auto windowItem = MenuItemLabel::create(_windowLabel, [this](Ref*) { setDisplayMode(false); });
+    auto fullItem   = MenuItemLabel::create(_fullLabel, [this](Ref*) { setDisplayMode(true); });
+
+    auto closeLabel = Label::createWithSystemFont("关闭", Theme::font(), 22);
+    closeLabel->setColor(Theme::text());
+    auto closeItem = MenuItemLabel::create(closeLabel, [this](Ref*) { hideSettings(); });
+
+    _settingsMenu = Menu::create(windowItem, fullItem, closeItem, nullptr);
+    _settingsMenu->setPosition(Vec2::ZERO);
+    windowItem->setPosition(430, 340);
+    fullItem->setPosition(560, 340);
+    closeItem->setPosition(480, 240);
+    _settingsPanel->addChild(_settingsMenu, 4);
+
+    refreshSettingsButtons();
+    _settingsPanel->setVisible(false);
+    _settingsMenu->setEnabled(false);
+    _settingsMask->setEnabled(false);
+}
+
+void MainMenuScene::showSettings()
+{
+    if (_settingsPanel == nullptr)
+    {
+        return;
+    }
+
+    refreshSettingsButtons();
+    _settingsPanel->setVisible(true);
+
+    if (_settingsMenu != nullptr) _settingsMenu->setEnabled(true);
+    if (_settingsMask != nullptr) _settingsMask->setEnabled(true);
+}
+
+void MainMenuScene::hideSettings()
+{
+    if (_settingsPanel == nullptr)
+    {
+        return;
+    }
+
+    _settingsPanel->setVisible(false);
+    if (_settingsMenu != nullptr) _settingsMenu->setEnabled(false);
+    if (_settingsMask != nullptr) _settingsMask->setEnabled(false);
+}
+
+void MainMenuScene::setDisplayMode(bool fullscreen)
+{
+    DisplaySettings::apply(fullscreen);
+    refreshSettingsButtons();
+}
+
+void MainMenuScene::refreshSettingsButtons()
+{
+    if (_windowLabel == nullptr || _fullLabel == nullptr)
+    {
+        return;
+    }
+
+    const bool full = DisplaySettings::isFullscreen();
+    _windowLabel->setColor(full ? Theme::dim() : Theme::gold());
+    _fullLabel->setColor(full ? Theme::gold() : Theme::dim());
 }
 
 void MainMenuScene::onStartGame(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
-    SceneRouter::goTo(GameState::BATTLE);
+    SceneRouter::goTo(GameState::CHARACTER);
 }
 
 void MainMenuScene::onQuit(Ref* sender)
@@ -91,6 +214,12 @@ void MainMenuScene::onKeyPressed(EventKeyboard::KeyCode keyCode, Event* event)
     }
     else if (keyCode == EventKeyboard::KeyCode::KEY_ESCAPE)
     {
+        // 设置面板打开时，Esc 先关面板
+        if (_settingsPanel != nullptr && _settingsPanel->isVisible())
+        {
+            hideSettings();
+            return;
+        }
         onQuit(nullptr);
     }
 }

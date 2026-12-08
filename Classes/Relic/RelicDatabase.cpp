@@ -1,4 +1,4 @@
-﻿#include "Relic/RelicDatabase.h"
+#include "Relic/RelicDatabase.h"
 
 #include <cocos2d.h>
 #include "json/document.h"
@@ -273,4 +273,24 @@ const RelicDef* RelicDatabase::find(const RelicId& defId) const
 const RelicDef* findRelicDef(const RelicId& id)
 {
     return RelicDatabase::instance().find(id);
+}
+
+// 按角色取初始遗物（JSON 里用 starterFor 标记）。
+// 头文件声明了但之前没实现，角色选择界面要用，补上。
+RelicId RelicDatabase::starterForCharacter(const std::string& characterId) const
+{
+    if (characterId.empty())
+    {
+        return RelicId();
+    }
+
+    for (const auto& entry : _defs)
+    {
+        const RelicDef& def = entry.second;
+        if (!def.starterFor.empty() && def.starterFor == characterId)
+        {
+            return def.id;
+        }
+    }
+    return RelicId();
 }

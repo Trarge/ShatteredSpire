@@ -1,5 +1,6 @@
 #include "UI/CharacterView.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "UI/Theme.h"
@@ -31,17 +32,17 @@ bool CharacterView::init(float width, float height)
     setContentSize(Size(width, height));
     setAnchorPoint(Vec2(0.5f, 0.5f));
 
-    // 贴图占位：一块浅色矩形 + 描边
+    // 占位图：一块浅色矩形 + 描边（有美术图后会被 setBodyImage 隐藏）
     // 注意：子节点坐标以「节点左下角」为原点（与锚点无关），
     // 锚点已经负责把节点摆到中心，这里直接铺满即可，不要再减半个宽高。
     _body = LayerColor::create(Color4B(232, 232, 236, 255), width, height);
     _body->setPosition(Vec2(0.0f, 0.0f));
     addChild(_body, 0);
 
-    auto border = DrawNode::create();
-    border->drawRect(Vec2(0.0f, 0.0f), Vec2(width, height),
-                     Color4F(Color3B(120, 116, 128)));
-    addChild(border, 1);
+    _border = DrawNode::create();
+    _border->drawRect(Vec2(0.0f, 0.0f), Vec2(width, height),
+                      Color4F(Color3B(120, 116, 128)));
+    addChild(_border, 1);
 
     // 受击红光（平时透明）
     _flash = LayerColor::create(Color4B(220, 60, 60, 255), width, height);
@@ -61,6 +62,56 @@ bool CharacterView::hitTest(const Vec2& worldPoint) const
            local.y >= 0.0f && local.y <= _height;
 }
 
+void CharacterView::setBodyImage(const std::string& path)
+{
+    Sprite* sprite = Sprite::create(path);
+    if (sprite == nullptr)
+    {
+        return;   // 没有图就继续用占位方块
+    }
+
+    if (_sprite != nullptr)
+    {
+        _sprite->removeFromParent();
+        _sprite = nullptr;
+    }
+
+    // 等比缩放，完整塞进判定框（contain），居中摆放
+    const Size size = sprite->getContentSize();
+    if (size.width > 0.0f && size.height > 0.0f)
+    {
+        const float scale = std::min(_width / size.width, _height / size.height);
+        sprite->setScale(scale);
+    }
+    sprite->setPosition(Vec2(_width * 0.5f, _height * 0.5f));
+    addChild(sprite, 1);
+
+    _sprite = sprite;
+
+    if (_body != nullptr)   _body->setVisible(false);
+    if (_border != nullptr) _border->setVisible(false);
+}
+
+void CharacterView::setHomePosition(const Vec2& pos)
+{
+    _home = pos;
+    _hasHome = true;
+}
+
+void CharacterView::playAttack(float dirX)
+{
+    const Vec2 home = _hasHome ? _home : getPosition();
+
+    stopAllActions();
+    setPosition(home);
+
+    // 前冲 -> 回位；前冲用 EaseOut（起步快），回位用 EaseIn
+    runAction(Sequence::create(
+        EaseOut::create(MoveTo::create(0.10f, home + Vec2(dirX * 46.0f, 6.0f)), 2.0f),
+        EaseIn::create(MoveTo::create(0.14f, home), 2.0f),
+        nullptr));
+}
+
 void CharacterView::playHit()
 {
     playSlash();   // 先来一道斩击，再做闪红和抖动
@@ -76,7 +127,8 @@ void CharacterView::playHit()
     }
 
     stopAllActions();
-    const Vec2 base = getPosition();
+    const Vec2 base = _hasHome ? _home : getPosition();
+    setPosition(base);
     runAction(Sequence::create(
         MoveTo::create(0.05f, base + Vec2(14.0f, 0.0f)),
         MoveTo::create(0.07f, base + Vec2(-12.0f, 0.0f)),

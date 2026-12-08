@@ -3,6 +3,7 @@
 #include "Card/CardDatabase.h"
 #include "Enemy/EnemyDatabase.h"
 #include "Relic/RelicDatabase.h"
+#include "UI/DisplaySettings.h"
 
 USING_NS_CC;
 
@@ -49,6 +50,9 @@ bool AppDelegate::applicationDidFinishLaunching()
 
     glview->setDesignResolutionSize(designResolutionSize.width, designResolutionSize.height,
                                     ResolutionPolicy::SHOW_ALL);
+
+    // 恢复上次的窗口 / 全屏选择
+    DisplaySettings::applySaved();
 
     register_all_packages();
 
