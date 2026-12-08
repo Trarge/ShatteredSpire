@@ -1,9 +1,13 @@
-#include "AppDelegate.h"
+﻿#include "AppDelegate.h"
 #include "Scenes/MainMenuScene.h"
 #include "Card/CardDatabase.h"
 #include "Enemy/EnemyDatabase.h"
 #include "Relic/RelicDatabase.h"
 #include "UI/DisplaySettings.h"
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+#include <windows.h>
+#endif
 
 USING_NS_CC;
 
@@ -50,6 +54,26 @@ bool AppDelegate::applicationDidFinishLaunching()
 
     glview->setDesignResolutionSize(designResolutionSize.width, designResolutionSize.height,
                                     ResolutionPolicy::SHOW_ALL);
+
+    // UserDefault 需要可写目录来保存 UserDefault.xml；
+    // 系统目录不可用（权限/沙箱）时退回程序所在目录，避免 getInstance() 返回 nullptr
+    const std::string writablePath = FileUtils::getInstance()->getWritablePath();
+    bool writableOk = !writablePath.empty() && FileUtils::getInstance()->isDirectoryExist(writablePath);
+    if (!writableOk && !writablePath.empty()) {
+        FileUtils::getInstance()->createDirectory(writablePath);
+        writableOk = FileUtils::getInstance()->isDirectoryExist(writablePath);
+    }
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    if (!writableOk) {
+        char cwd[MAX_PATH] = { 0 };
+        if (GetCurrentDirectoryA(MAX_PATH, cwd) != 0) {
+            std::string fallback(cwd);
+            fallback += "\\";
+            FileUtils::getInstance()->setWritablePath(fallback);
+        }
+    }
+#endif
+
 
     // 恢复上次的窗口 / 全屏选择
     DisplaySettings::applySaved();
