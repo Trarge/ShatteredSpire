@@ -119,6 +119,12 @@ public:
     int previewDamage(const CardInstance& inst, std::size_t enemyIndex) const;
     int previewDamage(std::size_t handIndex, std::size_t enemyIndex) const;
 
+    // ---- 敌方伤害预览（只读，不改变任何状态；UI 用在“结束回合”提示上）----
+    // 返回该敌人本次意图打到该玩家身上「实际会掉多少血」（已算敌人力量/虚弱、玩家易伤/格挡、多段）
+    int previewEnemyDamage(std::size_t enemyIndex, std::size_t playerIndex) const;
+    // 所有敌人本次意图对该玩家的合计掉血（共享同一份格挡，按敌人顺序模拟）
+    int previewTotalIncomingDamage(std::size_t playerIndex) const;
+
     // ---- 规则模块（PowerHooks / 诅咒）可调用的动作 ----
     void gainBlock(PlayerSlot& slot, int amount);        // 获得格挡（会触发主宰）
     void loseHp(PlayerSlot& slot, int amount);           // 失去生命（会触发破裂）

@@ -39,6 +39,11 @@ struct Character
     int weak       = 0;    // 虚弱：造成的伤害 ×0.75（按回合递减）
     int poison     = 0;    // 中毒：回合开始扣血（暂未接入）
 
+    // 本回合限制（由 LOCK 效果设置，回合开始清除）
+    bool noDrawThisTurn   = false;   // 本回合不能再抽牌
+    bool noPlayThisTurn   = false;   // 本回合不能再出牌
+    bool noAttackThisTurn = false;   // 本回合不能再打出攻击牌
+
     // 持续型能力（POWER 牌）：键是能力名，值是层数
     //   metallicize / combust / demon_form / juggernaut / rupture / evolve /
     //   feel_no_pain / fire_breathing / dark_embrace / brutality / berserk /
@@ -97,10 +102,10 @@ struct Character
         return lost;
     }
 
-    // 治疗（当n为负数时为烧血）
+    // 治疗：只会加血（n <= 0 时无效）。掉血/烧血请走 Battle::loseHp（那边会触发破裂等能力）
     int heal(int n)
     {
-        if (!alive()) return 0;
+        if (!alive() || n <= 0) return 0;
         const int before = hp;
         hp = std::min(maxHp, hp + n);
         return hp - before;
@@ -122,19 +127,29 @@ struct Character
         vulnerable = 0;
         weak       = 0;
         poison     = 0;
+        noDrawThisTurn   = false;
+        noPlayThisTurn   = false;
+        noAttackThisTurn = false;
         powers.clear();
     }
 
-    // 自己回合开始：能量回满
+    // 自己回合开始：清掉上回合留下的护甲（壁垒除外），能量回满
+    // 注意：护甲必须保留到敌方回合结束，所以不在 endTurn 里清
     void startTurn()
     {
+        if (power("barricade") == 0) block = 0;
         energy = maxEnergy;
+
+        // 上回合的"本回合限制"到此失效
+        noDrawThisTurn   = false;
+        noPlayThisTurn   = false;
+        noAttackThisTurn = false;
     }
 
     // 自己回合结束：护甲清空，回合类状态递减
     void endTurn(int turn = -1)
     {
-        if (power("barricade") == 0) block = 0;   // 壁垒：格挡不清
+        // 护甲在自己回合开始时清除（startTurn），这里不动，才能挡敌方回合
         if (vulnerable > 0) --vulnerable;
         if (weak > 0)       --weak;
         if (poison > 0)     --poison;

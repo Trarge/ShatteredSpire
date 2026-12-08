@@ -279,6 +279,7 @@ void Battle::drawToHand(int n){
 
 // 给指定玩家抽牌（不切换 current）
 void Battle::drawCards(PlayerSlot& slot, int n){
+    if (slot.character.noDrawThisTurn) return;   // 本回合不能再抽牌
     for (int i = 0; i < n; ++i){
         if (slot.hand.size() >= 10) break;        // 手牌上限
         if (slot.draw.empty()){
@@ -322,6 +323,14 @@ bool Battle::playCard(std::size_t handIndex, int targetIndex){
 
     if (def->unplayable) {
         CCLOG("[Battle] 「%s」不可打出", def->name.c_str());
+        return false;
+    }
+    if (slot.character.noPlayThisTurn) {
+        CCLOG("[Battle] 本回合不能再出牌");
+        return false;
+    }
+    if (slot.character.noAttackThisTurn && def->type == CardType::ATTACK) {
+        CCLOG("[Battle] 本回合不能再打攻击牌");
         return false;
     }
 
@@ -483,7 +492,8 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
         break;
 
     case EffectType::HEAL:
-        me.heal(v);
+        if (v < 0) loseHp(current(), -v);   // 负数按"失去生命"结算（触发破裂等）
+        else       me.heal(v);
         syncRunState();
         break;
 
@@ -554,6 +564,14 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
         if (e.attribute.empty()) { CCLOG("[Battle] GRANT_POWER 缺少 attribute"); break; }
         me.addPower(e.attribute, v);
         CCLOG("[Battle] %s 获得能力 %s %d 层", me.name.c_str(), e.attribute.c_str(), v);
+        break;
+
+    case EffectType::LOCK:
+        // 本回合限制：NO_DRAW 不能再抽牌 / NO_PLAY 不能再出牌 / NO_ATTACK 不能再打攻击牌
+        if      (e.attribute == "NO_DRAW")   me.noDrawThisTurn   = true;
+        else if (e.attribute == "NO_PLAY")   me.noPlayThisTurn   = true;
+        else if (e.attribute == "NO_ATTACK") me.noAttackThisTurn = true;
+        else CCLOG("[Battle] LOCK 未知限制: %s", e.attribute.c_str());
         break;
 
     case EffectType::GROW:
@@ -932,4 +950,78 @@ void Battle::applyHandCurses(PlayerSlot& slot) {
         }
         CCLOG("[Battle] 诅咒「%s」生效", d->name.c_str());
     }
+}
+
+// ---------------- 敌方伤害预览（只读）----------------
+
+namespace {
+// 单次意图对某玩家的掉血模拟；blockLeft 会被逐段消耗（多段攻击第二下吃不到第一下用掉的格挡）
+int simulateAction(const Enemy& enemy, const EnemyAction& action,
+                   const Character& player, int& blockLeft)
+{
+    if (action.type != EnemyActionType::ATTACK) return 0;
+
+    const int perHit = enemy.outgoingDamage(action.value);   // 敌人力量 / 虚弱
+    const int times  = std::max(1, action.times);
+    int lostTotal = 0;
+
+    for (int t = 0; t < times; ++t) {
+        const int dmg = player.incomingDamage(perHit);       // 玩家易伤
+        const int absorbed = std::min(blockLeft, dmg);
+        blockLeft -= absorbed;
+        lostTotal += dmg - absorbed;
+    }
+    return lostTotal;
+}
+
+// 这个意图是否会打到指定玩家
+bool actionHitsPlayer(const EnemyAction& action, std::size_t playerIndex)
+{
+    switch (action.attackType) {
+    case EnemyAttackType::ALL:        return true;
+    case EnemyAttackType::PARTICULAR: return action.target == static_cast<int>(playerIndex);
+    case EnemyAttackType::RANDOM:
+    default:                          return true;
+    }
+}
+} // namespace
+
+int Battle::previewEnemyDamage(std::size_t enemyIndex, std::size_t playerIndex) const
+{
+    if (enemyIndex >= enemyList.size() || playerIndex >= players.size()) return 0;
+
+    const Enemy& enemy = enemyList[enemyIndex];
+    if (!enemy.alive()) return 0;
+
+    const EnemyAction* action = EnemyDatabase::instance().actionAt(
+        enemy.defId, actionIndexForRound(turn, enemy.defId));
+    if (action == nullptr) return 0;
+    if (!actionHitsPlayer(*action, playerIndex)) return 0;
+
+    const Character& player = players[playerIndex].character;
+    if (!player.alive()) return 0;
+
+    int blockLeft = player.block;
+    return simulateAction(enemy, *action, player, blockLeft);
+}
+
+int Battle::previewTotalIncomingDamage(std::size_t playerIndex) const
+{
+    if (playerIndex >= players.size()) return 0;
+
+    const Character& player = players[playerIndex].character;
+    if (!player.alive()) return 0;
+
+    int blockLeft = player.block;
+    int lostTotal = 0;
+
+    for (const Enemy& enemy : enemyList) {
+        if (!enemy.alive()) continue;
+        const EnemyAction* action = EnemyDatabase::instance().actionAt(
+            enemy.defId, actionIndexForRound(turn, enemy.defId));
+        if (action == nullptr) continue;
+        if (!actionHitsPlayer(*action, playerIndex)) continue;
+        lostTotal += simulateAction(enemy, *action, player, blockLeft);
+    }
+    return lostTotal;
 }

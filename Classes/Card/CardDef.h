@@ -31,12 +31,14 @@ enum class TargetType  { NONE, SELF, SINGLE_ENEMY, ALL_ENEMY, RANDOM_ENEMY };
 //   ADD_CARD     生成卡牌（attribute 卡牌 id 或 "$SELF"，pile 去的牌堆，times 张数）
 //   DOUBLE       翻倍属性（attribute = BLOCK / STRENGTH / DEXTERITY）
 //   GROW         永久成长（value = 每次打出后本牌永久 +value，按卡牌实例记在 RunState）
+//   LOCK         本回合限制（attribute = NO_DRAW / NO_PLAY / NO_ATTACK，回合开始自动解除）
 enum class EffectType   { DAMAGE, BLOCK, DRAW, GAIN_ENERGY, APPLY_STATUS, HEAL, TRANSFORM, DELIVER,
                            GRANT_POWER,   // 获得持续型能力（能力牌），attribute = 能力名
                            EXHAUST_HAND,  // 消耗手牌，attribute = ALL/ATTACK/NON_ATTACK
                            ADD_CARD,      // 往牌堆生成卡牌，attribute = 卡牌 id（"$SELF" = 本牌复制）
                            DOUBLE,        // 翻倍某个属性，attribute = BLOCK/STRENGTH/DEXTERITY
-                           GROW };        // 永久成长：每打出一次，本牌数值永久 +value
+                           GROW,          // 永久成长：每打出一次，本牌数值永久 +value
+                           LOCK };        // 本回合限制：attribute = NO_DRAW/NO_PLAY/NO_ATTACK
 
 // 状态：力量(+伤害)、敏捷(+格挡)、易伤(受伤×1.5)、虚弱(伤害×0.75)、中毒(未接入)
 enum class StatusType   { STRENGTH, DEXTERITY, VULNERABLE, WEAK, POISON };

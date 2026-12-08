@@ -134,8 +134,8 @@ CARDS += [
 # ---------------- 罕见牌 ----------------
 CARDS += [
     card("ic_battle_trance", "战斗三味线", "SKILL", "UNCOMMON", "SELF", 0,
-         "抽 {0} 张牌。", [E("DRAW", 3, 4)],
-         note="原版本回合不能再抽牌，未实现"),
+         "抽 {0} 张牌，本回合不能再抽牌。",
+         [E("DRAW", 3, 4), E("LOCK", attribute="NO_DRAW")]),
     card("ic_blood_for_blood", "血债血偿", "ATTACK", "UNCOMMON", "SINGLE_ENEMY", 4, cost_up=3,
          desc="造成 {0} 点伤害。", effects=[E("DAMAGE", 18, 22)],
          note="原版每失去 1 点生命费用 -1，未实现"),

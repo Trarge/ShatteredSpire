@@ -565,7 +565,7 @@
     {
         "uid": "ic_battle_trance",
         "name": "战斗三味线",
-        "description": "抽 {0} 张牌。",
+        "description": "抽 {0} 张牌，本回合不能再抽牌。",
         "type": "SKILL",
         "rarity": "UNCOMMON",
         "target": "SELF",
@@ -580,9 +580,15 @@
                 "value": 3,
                 "valueUpgraded": 4,
                 "times": 1
+            },
+            {
+                "type": "LOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "NO_DRAW"
             }
-        ],
-        "note": "原版本回合不能再抽牌，未实现"
+        ]
     },
     {
         "uid": "ic_blood_for_blood",

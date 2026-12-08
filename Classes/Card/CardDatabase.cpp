@@ -48,6 +48,7 @@ namespace{
             {"ADD_CARD", EffectType::ADD_CARD},
             {"DOUBLE", EffectType::DOUBLE},
             {"GROW", EffectType::GROW},
+            {"LOCK", EffectType::LOCK},
         };
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
