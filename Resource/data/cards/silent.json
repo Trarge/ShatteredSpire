@@ -1,0 +1,60 @@
+[
+    {
+        "uid": "adrenaline",
+        "name": "肾上腺素",
+        "description": "抽 {0} 张牌，获得 {1} 点能量。消耗。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "target": "NONE"
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "target": "NONE"
+            }
+        ]
+    },
+    {
+        "uid": "poison_blade",
+        "name": "毒刃",
+        "description": "造成 {0} 点伤害，施加 {1} 层中毒。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 6,
+                "times": 1
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 1,
+                "status": "POISON",
+                "duration": 0
+            }
+        ]
+    }
+]

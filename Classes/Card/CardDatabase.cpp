@@ -11,7 +11,7 @@ namespace{
         static const std::unordered_map<std::string, CardType> t = {
             {"ATTACK", CardType::ATTACK },  {"SKILL", CardType::SKILL},
             {"POWER",  CardType::POWER},  {"STATUS", CardType::STATUS},
-            {"SURSE",  CardType::CURSE}, 
+            {"CURSE",  CardType::CURSE}, 
         };
         auto it = t.find(s);
         if(it == t.end())   return false;
@@ -41,6 +41,14 @@ namespace{
             {"DAMAGE", EffectType::DAMAGE}, {"BLOCK", EffectType::BLOCK},
             {"DRAW", EffectType::DRAW}, {"GAIN_ENERGY", EffectType::GAIN_ENERGY},
             {"APPLY_STATUS", EffectType::APPLY_STATUS}, {"HEAL", EffectType::HEAL},
+            {"TRANSFORM", EffectType::TRANSFORM},
+            {"DELIVER", EffectType::DELIVER},
+            {"GRANT_POWER", EffectType::GRANT_POWER},
+            {"EXHAUST_HAND", EffectType::EXHAUST_HAND},
+            {"ADD_CARD", EffectType::ADD_CARD},
+            {"DOUBLE", EffectType::DOUBLE},
+            {"GROW", EffectType::GROW},
+            {"LOCK", EffectType::LOCK},
         };
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
@@ -75,6 +83,10 @@ namespace{
         e.valueUpgraded = getInt(j, "valueUpgraded", -1);   // -1 = 不随升级变化
         e.times         = std::max(1, getInt(j, "times", 1));
         e.duration      = getInt(j, "duration", 0);          // 0 = 永久/按层数
+        e.attribute     = getStr(j, "attribute", "");        // TRANSFORM：要改的属性名
+        e.valueFrom     = getStr(j, "valueFrom", "");        // DAMAGE：动态数值来源（BLOCK 等）
+        e.pile          = getStr(j, "pile", "");             // ADD_CARD：DRAW / DISCARD / HAND
+        e.timesFromX    = getBool(j, "timesFromX", false);   // X 费牌：times = X
 
         if (!j.HasMember("target"))       e.target = cardTarget;          // 缺省跟随整张牌
         else if (!toTarget(getStr(j, "target", ""), e.target)) { err = "未知 effect.target"; return false; }
@@ -98,6 +110,8 @@ namespace{
         d.exhaust     = getBool(j, "exhaust", false);
         d.ethereal    = getBool(j, "ethereal", false);
         d.canUpgrade  = getBool(j, "canUpgrade", true);
+        d.xCost       = getBool(j, "xCost", false);
+        d.unplayable  = getBool(j, "unplayable", false);
         d.pool        = getStr(j, "pool", "");      // 空 = 用文件名当卡池
 
         if (!toCardType(getStr(j, "type", ""), d.type))     { err = "未知 type"; return false; }

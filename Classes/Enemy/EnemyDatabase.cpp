@@ -171,6 +171,7 @@ bool EnemyDatabase::loadFile(const std::string& path)
     return true;
 }
 
+// 找敌人
 const EnemyDef* EnemyDatabase::find(const std::string& defId) const
 {
     if (!_loaded) {
@@ -182,6 +183,7 @@ const EnemyDef* EnemyDatabase::find(const std::string& defId) const
     return it == _defs.end() ? nullptr : &it->second;
 }
 
+// 新建全新的敌人实例
 Enemy EnemyDatabase::spawn(const std::string& defId) const
 {
     Enemy e;
@@ -197,6 +199,7 @@ Enemy EnemyDatabase::spawn(const std::string& defId) const
     return e;
 }
 
+// 用defId查找敌人
 const EnemyAction* EnemyDatabase::actionAt(const std::string& defId, int actionIndex) const
 {
     const EnemyDef* def = find(defId);

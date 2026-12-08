@@ -1,0 +1,1816 @@
+[
+    {
+        "uid": "strike",
+        "name": "打击",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "BASIC",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 6,
+                "valueUpgraded": 9,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "defend",
+        "name": "防御",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "BASIC",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 5,
+                "valueUpgraded": 8,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "bash",
+        "name": "重击",
+        "description": "造成 {0} 点伤害，施加 {1} 层易伤。",
+        "type": "ATTACK",
+        "rarity": "BASIC",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 8,
+                "valueUpgraded": 10,
+                "times": 1
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1,
+                "status": "VULNERABLE",
+                "duration": 0
+            }
+        ]
+    },
+    {
+        "uid": "cleave",
+        "name": "顺劈",
+        "description": "对所有敌人造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "ALL_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 8,
+                "valueUpgraded": 11,
+                "times": 1,
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "twin_strike",
+        "name": "双斩",
+        "description": "造成 {0} 点伤害，重复 2 次。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 2
+            }
+        ]
+    },
+    {
+        "uid": "pommel_strike",
+        "name": "降维打击",
+        "description": "造成 {0} 点伤害，抽 {1} 张牌。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 9,
+                "valueUpgraded": 10,
+                "times": 1
+            },
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "target": "NONE"
+            }
+        ]
+    },
+    {
+        "uid": "shrug_it_off",
+        "name": "卸力",
+        "description": "获得 {0} 点格挡，抽 1 张牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 8,
+                "valueUpgraded": 11,
+                "times": 1
+            },
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "target": "NONE"
+            }
+        ]
+    },
+    {
+        "uid": "flex",
+        "name": "屈伸",
+        "description": "本回合获得 {0} 点力量。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 4,
+                "times": 1,
+                "status": "STRENGTH",
+                "duration": 1
+            }
+        ]
+    },
+    {
+        "uid": "body_slam",
+        "name": "全身撞击",
+        "description": "造成等同于格挡的伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": 0,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "valueFrom": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_anger",
+        "name": "愤怒",
+        "description": "造成 {0} 点伤害，将本牌的一张复制加入弃牌堆。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": 0,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 6,
+                "valueUpgraded": 8,
+                "times": 1
+            },
+            {
+                "type": "ADD_CARD",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "$SELF",
+                "pile": "DISCARD"
+            }
+        ]
+    },
+    {
+        "uid": "ic_armaments",
+        "name": "武装",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 1
+            }
+        ],
+        "note": "原版升级手牌一张，引擎暂无「升级手牌」效果"
+    },
+    {
+        "uid": "ic_clash",
+        "name": "碰撞",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 14,
+                "valueUpgraded": 18,
+                "times": 1
+            }
+        ],
+        "note": "原版要求手牌只有攻击牌，条件未实现"
+    },
+    {
+        "uid": "ic_clothesline",
+        "name": "晾衣绳",
+        "description": "造成 {0} 点伤害，给予 {1} 层虚弱。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 12,
+                "valueUpgraded": 14,
+                "times": 1
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1,
+                "status": "WEAK"
+            }
+        ]
+    },
+    {
+        "uid": "ic_havoc",
+        "name": "浩劫",
+        "description": "抽 {0} 张牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1
+            }
+        ],
+        "note": "原版打出牌堆顶一张牌并消耗，引擎无此效果，改为抽 1 张"
+    },
+    {
+        "uid": "ic_headbutt",
+        "name": "头槌",
+        "description": "造成 {0} 点伤害，抽 {1} 张牌。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 9,
+                "valueUpgraded": 12,
+                "times": 1
+            },
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1
+            }
+        ],
+        "note": "原版把弃牌堆一张放回牌堆顶，改为抽 1 张"
+    },
+    {
+        "uid": "ic_heavy_blade",
+        "name": "重刃",
+        "description": "造成 {0} 点伤害，力量按 3 倍计算。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 14,
+                "valueUpgraded": 18,
+                "times": 3,
+                "valueFrom": "STRENGTH_X_TIMES"
+            }
+        ],
+        "note": "升级只提升基础伤害，倍率仍是 3 倍"
+    },
+    {
+        "uid": "ic_iron_wave",
+        "name": "铁斩波",
+        "description": "造成 {0} 点伤害，获得 {1} 点格挡。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 1
+            },
+            {
+                "type": "BLOCK",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_perfected_strike",
+        "name": "完美打击",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 6,
+                "valueUpgraded": 9,
+                "times": 1
+            }
+        ],
+        "note": "原版每张带「打击」的牌 +2/3，未实现"
+    },
+    {
+        "uid": "ic_sword_boomerang",
+        "name": "回旋剑",
+        "description": "造成 {0} 点伤害 {1} 次。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 3
+            }
+        ],
+        "note": "原版随机目标，改为固定目标"
+    },
+    {
+        "uid": "ic_thunderclap",
+        "name": "闪电霹雳",
+        "description": "对所有敌人造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "ALL_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 7,
+                "times": 1,
+                "target": "ALL_ENEMY"
+            }
+        ],
+        "note": "原版还会给所有敌人 1 层易伤；APPLY_STATUS 目前只支持单体，已省略"
+    },
+    {
+        "uid": "ic_true_grit",
+        "name": "真正的勇气",
+        "description": "获得 {0} 点格挡，消耗一张手牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 7,
+                "valueUpgraded": 9,
+                "times": 1
+            },
+            {
+                "type": "EXHAUST_HAND",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "attribute": "ALL"
+            }
+        ],
+        "note": "原版随机消耗，这里按手牌顺序取第一张"
+    },
+    {
+        "uid": "ic_warcry",
+        "name": "战吼",
+        "description": "抽 {0} 张牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1
+            }
+        ],
+        "note": "原版把一张手牌放回牌堆顶，未实现"
+    },
+    {
+        "uid": "ic_wild_strike",
+        "name": "狂野打击",
+        "description": "造成 {0} 点伤害，将一张「伤口」加入弃牌堆。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 12,
+                "valueUpgraded": 17,
+                "times": 1
+            },
+            {
+                "type": "ADD_CARD",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "ic_wound",
+                "pile": "DISCARD"
+            }
+        ]
+    },
+    {
+        "uid": "ic_battle_trance",
+        "name": "战斗三味线",
+        "description": "抽 {0} 张牌，本回合不能再抽牌。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 1
+            },
+            {
+                "type": "LOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "NO_DRAW"
+            }
+        ]
+    },
+    {
+        "uid": "ic_blood_for_blood",
+        "name": "血债血偿",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 4,
+        "costUpgraded": 3,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 18,
+                "valueUpgraded": 22,
+                "times": 1
+            }
+        ],
+        "note": "原版每失去 1 点生命费用 -1，未实现"
+    },
+    {
+        "uid": "ic_bloodletting",
+        "name": "放血",
+        "description": "失去 3 点生命，获得 {0} 点能量。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "value": -3,
+                "valueUpgraded": -3,
+                "times": 1,
+                "attribute": "HP"
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_burning_pact",
+        "name": "燃烧契约",
+        "description": "消耗一张手牌，抽 {0} 张牌。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "EXHAUST_HAND",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "attribute": "ALL"
+            },
+            {
+                "type": "DRAW",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_carnage",
+        "name": "杀戮",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": true,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 20,
+                "valueUpgraded": 28,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_combust",
+        "name": "自燃",
+        "description": "每回合结束时失去 1 点生命，对所有敌人造成 {0} 点伤害。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 1,
+                "attribute": "combust"
+            }
+        ]
+    },
+    {
+        "uid": "ic_dark_embrace",
+        "name": "黑暗之拥",
+        "description": "每当一张牌被消耗，抽 {0} 张牌。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "attribute": "dark_embrace"
+            }
+        ]
+    },
+    {
+        "uid": "ic_disarm",
+        "name": "缴械",
+        "description": "使目标失去 {0} 点力量。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "value": -2,
+                "valueUpgraded": -3,
+                "times": 1,
+                "target": "SINGLE_ENEMY",
+                "attribute": "STRENGTH"
+            }
+        ]
+    },
+    {
+        "uid": "ic_dropkick",
+        "name": "飞踢",
+        "description": "造成 {0} 点伤害，获得 1 点能量，抽 1 张牌。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 5,
+                "valueUpgraded": 8,
+                "times": 1
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1
+            },
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1
+            }
+        ],
+        "note": "原版需目标有易伤才给能量/抽牌，条件未实现"
+    },
+    {
+        "uid": "ic_dual_wield",
+        "name": "二刀流",
+        "description": "（暂未实现）",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "复制手牌中的攻击/能力牌；引擎没有「生成卡牌」能力"
+    },
+    {
+        "uid": "ic_entrench",
+        "name": "坚守",
+        "description": "格挡翻倍。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 2,
+        "costUpgraded": 1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DOUBLE",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "BLOCK"
+            }
+        ]
+    },
+    {
+        "uid": "ic_evolve",
+        "name": "进化",
+        "description": "每当抽到状态牌，抽 {0} 张牌。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "attribute": "evolve"
+            }
+        ]
+    },
+    {
+        "uid": "ic_feel_no_pain",
+        "name": "无痛",
+        "description": "每当一张牌被消耗，获得 {0} 点格挡。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 1,
+                "attribute": "feel_no_pain"
+            }
+        ]
+    },
+    {
+        "uid": "ic_fire_breathing",
+        "name": "火焰吐息",
+        "description": "每当抽到状态牌，对所有敌人造成 {0} 点伤害。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 6,
+                "valueUpgraded": 10,
+                "times": 1,
+                "attribute": "fire_breathing"
+            }
+        ]
+    },
+    {
+        "uid": "ic_flame_barrier",
+        "name": "火焰屏障",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 12,
+                "valueUpgraded": 16,
+                "times": 1
+            }
+        ],
+        "note": "原版还有反伤，引擎无「荆棘」属性"
+    },
+    {
+        "uid": "ic_ghostly_armor",
+        "name": "幽魂护甲",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": true,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 10,
+                "valueUpgraded": 13,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_hemokinesis",
+        "name": "血液沸腾",
+        "description": "失去 2 点生命，造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "value": -2,
+                "valueUpgraded": -2,
+                "times": 1,
+                "attribute": "HP"
+            },
+            {
+                "type": "DAMAGE",
+                "value": 15,
+                "valueUpgraded": 20,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_infernal_blade",
+        "name": "地狱之刃",
+        "description": "（暂未实现）",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "随机生成一张攻击牌；引擎没有「生成卡牌」能力"
+    },
+    {
+        "uid": "ic_inflame",
+        "name": "燃烧",
+        "description": "获得 {0} 点力量。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1,
+                "status": "STRENGTH"
+            }
+        ]
+    },
+    {
+        "uid": "ic_intimidate",
+        "name": "威吓",
+        "description": "给予 {0} 层虚弱。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "status": "WEAK"
+            }
+        ],
+        "note": "原版作用于所有敌人；APPLY_STATUS 目前只支持单体，改为单体"
+    },
+    {
+        "uid": "ic_metallicize",
+        "name": "金属化",
+        "description": "回合结束时获得 {0} 点格挡。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 1,
+                "attribute": "metallicize"
+            }
+        ]
+    },
+    {
+        "uid": "ic_power_through",
+        "name": "强行突破",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 15,
+                "valueUpgraded": 20,
+                "times": 1
+            }
+        ],
+        "note": "原版往弃牌堆加入 2 张「伤口」，引擎无「生成卡牌」效果"
+    },
+    {
+        "uid": "ic_pummel",
+        "name": "猛击",
+        "description": "造成 {0} 点伤害 {1} 次。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 4
+            }
+        ]
+    },
+    {
+        "uid": "ic_rage",
+        "name": "暴怒",
+        "description": "本回合每当打出攻击牌，获得 {0} 点格挡。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 3,
+                "valueUpgraded": 5,
+                "times": 1,
+                "attribute": "rage"
+            }
+        ],
+        "note": "能力在回合结束后清除（原版只持续本回合）"
+    },
+    {
+        "uid": "ic_rampage",
+        "name": "暴走",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 8,
+                "valueUpgraded": 10,
+                "times": 1
+            }
+        ],
+        "note": "原版每次打出本场伤害 +5/8，引擎没有「卡牌自身成长」机制"
+    },
+    {
+        "uid": "ic_reckless_charge",
+        "name": "鲁莽冲锋",
+        "description": "造成 {0} 点伤害，将一张「眩晕」加入抽牌堆。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 7,
+                "valueUpgraded": 10,
+                "times": 1
+            },
+            {
+                "type": "ADD_CARD",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "ic_dazed",
+                "pile": "DRAW"
+            }
+        ]
+    },
+    {
+        "uid": "ic_rupture",
+        "name": "破裂",
+        "description": "每当失去生命，获得 {0} 点力量。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "attribute": "rupture"
+            }
+        ]
+    },
+    {
+        "uid": "ic_searing_blow",
+        "name": "灼烧打击",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 12,
+                "valueUpgraded": 16,
+                "times": 1
+            }
+        ],
+        "note": "原版每次升级 +4，引擎的升级值只支持一档"
+    },
+    {
+        "uid": "ic_second_wind",
+        "name": "再生",
+        "description": "消耗所有非攻击牌，每张获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "EXHAUST_HAND",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 1,
+                "valueFrom": "BLOCK_PER_CARD",
+                "attribute": "NON_ATTACK"
+            }
+        ]
+    },
+    {
+        "uid": "ic_seeing_red",
+        "name": "见红",
+        "description": "获得 {0} 点能量。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GAIN_ENERGY",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_sentinel",
+        "name": "哨卫",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 5,
+                "valueUpgraded": 8,
+                "times": 1
+            }
+        ],
+        "note": "原版被消耗时获得 2/3 能量，未实现"
+    },
+    {
+        "uid": "ic_sever_soul",
+        "name": "断魂",
+        "description": "消耗所有非攻击牌，造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "EXHAUST_HAND",
+                "value": 0,
+                "valueUpgraded": 0,
+                "times": 1,
+                "attribute": "NON_ATTACK"
+            },
+            {
+                "type": "DAMAGE",
+                "value": 16,
+                "valueUpgraded": 22,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_shockwave",
+        "name": "冲击波",
+        "description": "给予 {0} 层虚弱和易伤。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 3,
+                "valueUpgraded": 5,
+                "times": 1,
+                "status": "WEAK"
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 3,
+                "valueUpgraded": 5,
+                "times": 1,
+                "status": "VULNERABLE"
+            }
+        ],
+        "note": "原版作用于所有敌人；APPLY_STATUS 目前只支持单体，改为单体"
+    },
+    {
+        "uid": "ic_spot_weakness",
+        "name": "看破弱点",
+        "description": "获得 {0} 点力量。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 1,
+                "status": "STRENGTH"
+            }
+        ],
+        "note": "原版需目标处于攻击意图才触发，条件未实现，改为必定获得"
+    },
+    {
+        "uid": "ic_uppercut",
+        "name": "上勾拳",
+        "description": "造成 {0} 点伤害，给予 {1} 层虚弱和 {2} 层易伤。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 13,
+                "valueUpgraded": 13,
+                "times": 1
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "status": "WEAK"
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 1,
+                "valueUpgraded": 2,
+                "times": 1,
+                "status": "VULNERABLE"
+            }
+        ]
+    },
+    {
+        "uid": "ic_whirlwind",
+        "name": "旋风斩",
+        "description": "消耗全部能量，对所有敌人造成 {0} 点伤害 X 次。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "ALL_ENEMY",
+        "cost": -1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 5,
+                "valueUpgraded": 8,
+                "times": 1,
+                "target": "ALL_ENEMY",
+                "timesFromX": true
+            }
+        ],
+        "xCost": true
+    },
+    {
+        "uid": "ic_barricade",
+        "name": "壁垒",
+        "description": "格挡不再在回合结束时消失。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 3,
+        "costUpgraded": 2,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "attribute": "barricade"
+            }
+        ]
+    },
+    {
+        "uid": "ic_berserk",
+        "name": "狂暴",
+        "description": "每回合开始获得 2 点能量和 1 层易伤。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "attribute": "berserk"
+            }
+        ]
+    },
+    {
+        "uid": "ic_bludgeon",
+        "name": "重锤",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": 3,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 32,
+                "valueUpgraded": 42,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_brutality",
+        "name": "残忍",
+        "description": "每回合开始失去 1 点生命并抽 {0} 张牌。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "attribute": "brutality"
+            }
+        ]
+    },
+    {
+        "uid": "ic_corruption",
+        "name": "腐化",
+        "description": "技能牌费用变为 0，打出后消耗。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 3,
+        "costUpgraded": 2,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 1,
+                "times": 1,
+                "attribute": "corruption"
+            }
+        ]
+    },
+    {
+        "uid": "ic_demon_form",
+        "name": "恶魔形态",
+        "description": "每回合开始获得 {0} 点力量。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 3,
+        "costUpgraded": 2,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 2,
+                "valueUpgraded": 3,
+                "times": 1,
+                "attribute": "demon_form"
+            }
+        ]
+    },
+    {
+        "uid": "ic_double_tap",
+        "name": "双发",
+        "description": "（暂未实现）",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "下一张攻击牌打出两次；引擎没有「卡牌重复结算」机制"
+    },
+    {
+        "uid": "ic_exhume",
+        "name": "掘墓",
+        "description": "（暂未实现）",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
+        "note": "把一张已消耗的牌拿回手牌；引擎没有「回收消耗牌」效果"
+    },
+    {
+        "uid": "ic_feed",
+        "name": "进食",
+        "description": "造成 {0} 点伤害，最大生命 +{1}。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 10,
+                "valueUpgraded": 12,
+                "times": 1
+            },
+            {
+                "type": "TRANSFORM",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 1,
+                "attribute": "MAX_HP"
+            }
+        ],
+        "note": "原版只在击杀时加最大生命，条件未实现（改为必定加）"
+    },
+    {
+        "uid": "ic_fiend_fire",
+        "name": "恶魔之火",
+        "description": "消耗整手牌，每张造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "EXHAUST_HAND",
+                "value": 7,
+                "valueUpgraded": 10,
+                "times": 1,
+                "valueFrom": "DAMAGE_PER_CARD",
+                "attribute": "ALL"
+            }
+        ],
+        "note": "原版先消耗整手牌再按张数造成伤害（同一效果内完成）"
+    },
+    {
+        "uid": "ic_immolate",
+        "name": "献祭",
+        "description": "对所有敌人造成 {0} 点伤害，将一张「燃烧」加入弃牌堆。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "ALL_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 21,
+                "valueUpgraded": 28,
+                "times": 1,
+                "target": "ALL_ENEMY"
+            },
+            {
+                "type": "ADD_CARD",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "ic_burn",
+                "pile": "DISCARD"
+            }
+        ]
+    },
+    {
+        "uid": "ic_impervious",
+        "name": "铜墙铁壁",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 30,
+                "valueUpgraded": 40,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_juggernaut",
+        "name": "主宰",
+        "description": "每当获得格挡，对随机敌人造成 {0} 点伤害。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 5,
+                "valueUpgraded": 7,
+                "times": 1,
+                "attribute": "juggernaut"
+            }
+        ]
+    },
+    {
+        "uid": "ic_limit_break",
+        "name": "突破极限",
+        "description": "力量翻倍。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DOUBLE",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1,
+                "attribute": "STRENGTH"
+            }
+        ]
+    },
+    {
+        "uid": "ic_offering",
+        "name": "供奉",
+        "description": "失去 6 点生命，获得 2 点能量，抽 {0} 张牌。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 0,
+        "costUpgraded": -1,
+        "exhaust": false,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "value": -6,
+                "valueUpgraded": -6,
+                "times": 1,
+                "attribute": "HP"
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 2,
+                "valueUpgraded": 2,
+                "times": 1
+            },
+            {
+                "type": "DRAW",
+                "value": 3,
+                "valueUpgraded": 5,
+                "times": 1
+            }
+        ]
+    },
+    {
+        "uid": "ic_reaper",
+        "name": "收割",
+        "description": "对所有敌人造成 {0} 点伤害，回复 {1} 点生命。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "ALL_ENEMY",
+        "cost": 2,
+        "costUpgraded": -1,
+        "exhaust": true,
+        "ethereal": false,
+        "canUpgrade": true,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 5,
+                "times": 1,
+                "target": "ALL_ENEMY"
+            },
+            {
+                "type": "HEAL",
+                "value": 4,
+                "valueUpgraded": 5,
+                "times": 1
+            }
+        ],
+        "note": "原版按造成的总伤害回血，引擎没有「伤害转治疗」效果，改为固定回复"
+    }
+]
