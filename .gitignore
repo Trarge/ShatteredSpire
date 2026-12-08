@@ -88,3 +88,8 @@ Desktop.ini
 
 # 其他
 docs/INTERFACE.md
+
+# ---------- 截图 / 临时验证图（放本地工作台，不进仓库） ----------
+docs/*.png
+docs/*.jpg
+screenshots/
