@@ -29,12 +29,13 @@ struct BattleResult{
  */
 struct BattleEvent
 {
-    enum class Type { ENEMY_HIT, PLAYER_HIT };
+    enum class Type { ENEMY_HIT, PLAYER_HIT, RELIC_TRIGGERED };
 
     Type type = Type::PLAYER_HIT;
     int  enemyIndex = -1;    // 相关敌人下标
     int  playerIndex = -1;   // 相关玩家下标
     int  amount = 0;         // 实际掉血量（0 表示被格挡）
+    std::string relicId;
 };
 
 /**
@@ -47,6 +48,9 @@ struct PlayerSlot {
     std::vector<CardInstance> draw;
     std::vector<CardInstance> discard;
     std::vector<CardInstance> exhaust;
+    std::vector<RelicInstance> relics;
+    int pendingEnergy = 0;
+    int bonusDrawPerTurn = 0;
 };
 
 /**
@@ -139,16 +143,22 @@ public:
     bool dealAllAtStart = false;  // 测试开关：开局把整副牌都发到手牌（默认关闭）
 
 private:
+    friend class RelicSystem;
+
     PlayerSlot& current();
     const PlayerSlot& current() const;
     bool allPlayersDown() const;
-    void syncRunState();                       // 把各玩家血量写回 RunState
+    void syncRunState();                       // 把战斗中的玩家状态写回 RunState
+    void beginPlayerTurn();
+    void finishCardPlay(const CardDef& def);
 
     void resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex);
     void applyHandCurses(PlayerSlot& slot);              // 回合结束时手上的诅咒结算
     std::size_t pickTargetEnemy();                       // 随机一个活着的敌人
 
     void damageEnemy(Enemy& enemy, int base);
+    void damageEnemyFixed(Enemy& enemy, int amount, std::size_t killerPlayerIndex);
+    void recordEnemyHit(Enemy& enemy, int lost, bool wasAlive, std::size_t killerPlayerIndex);
     // TRANSFORM：把角色某个属性加减 delta（属性名见 CardEffect::attribute）
     void applyTransform(Character& c, const std::string& attr, int delta);
     void enemyAttack(Enemy& enemy, std::size_t target, int base);

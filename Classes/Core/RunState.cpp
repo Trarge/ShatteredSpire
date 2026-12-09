@@ -1,5 +1,6 @@
 ﻿#include "Core/RunState.h"
 #include "Relic/RelicDatabase.h"
+#include "Relic/RelicSystem.h"
 
 #include <unordered_set>
 
@@ -8,6 +9,18 @@ bool PlayerRunState::hasRelic(const RelicId& id) const
     return std::any_of(relics.begin(), relics.end(), [&id](const RelicInstance& relic) {
         return relic.defId == id;
         });
+}
+
+std::vector<RelicId> RunState::allOwnedRelicIds() const
+{
+    std::vector<RelicId> ids;
+    std::unordered_set<RelicId> seen;
+    for (const auto& player : players) {
+        for (const auto& relic : player.relics) {
+            if (seen.insert(relic.defId).second) ids.push_back(relic.defId);
+        }
+    }
+    return ids;
 }
 
 RelicRewardResult RunState::grantRelicRewards(const std::vector<RelicReward>& rewards)
@@ -21,21 +34,34 @@ RelicRewardResult RunState::grantRelicRewards(const std::vector<RelicReward>& re
     std::vector<PendingReward> pending;
     pending.reserve(rewards.size());
     std::vector<std::size_t> additions(players.size(), 0);
-    std::unordered_set<RelicId> idsInBatch;
+    std::vector<std::unordered_set<RelicId>> startersInBatch(players.size());
+    std::unordered_set<RelicId> teamRelicsInBatch;
+    const auto& database = RelicDatabase::instance();
 
     for (const auto& reward : rewards) {
         const auto player = std::find_if(players.begin(), players.end(), [&reward](const PlayerRunState& candidate) {
             return candidate.uid == reward.playerUid;
             });
         if (player == players.end()) return RelicRewardResult::UNKNOWN_PLAYER;
-        if (!findRelicDef(reward.relicId)) return RelicRewardResult::UNKNOWN_RELIC;
-        if (player->hasRelic(reward.relicId)) return RelicRewardResult::ALREADY_OWNED;
-        if (!idsInBatch.insert(reward.relicId).second) return RelicRewardResult::DUPLICATE_IN_BATCH;
+        const auto* def = database.find(reward.relicId);
+        if (!def) return RelicRewardResult::UNKNOWN_RELIC;
+        if (player->hasRelic(def->id)) return RelicRewardResult::ALREADY_OWNED;
 
         const auto index = static_cast<std::size_t>(player - players.begin());
-        RelicInstance relic;
-        relic.defId = reward.relicId;
-        pending.push_back({ index, std::move(relic) });
+        if (def->rarity == RelicRarity::STARTER) {
+            if (!startersInBatch[index].insert(def->id).second) {
+                return RelicRewardResult::DUPLICATE_IN_BATCH;
+            }
+        } else {
+            const bool ownedByTeam = std::any_of(players.begin(), players.end(), [def](const PlayerRunState& member) {
+                return member.hasRelic(def->id);
+            });
+            if (ownedByTeam) return RelicRewardResult::ALREADY_OWNED;
+            if (!teamRelicsInBatch.insert(def->id).second) {
+                return RelicRewardResult::DUPLICATE_IN_BATCH;
+            }
+        }
+        pending.push_back({ index, database.makeInstance(def->id) });
         ++additions[index];
     }
 
@@ -47,7 +73,9 @@ RelicRewardResult RunState::grantRelicRewards(const std::vector<RelicReward>& re
         }
     }
     for (auto& reward : pending) {
-        players[reward.playerIndex].relics.push_back(std::move(reward.relic));
+        auto& player = players[reward.playerIndex];
+        player.relics.push_back(std::move(reward.relic));
+        RelicSystem::onPickup(player, player.relics.back());
     }
     return RelicRewardResult::GRANTED;
 }

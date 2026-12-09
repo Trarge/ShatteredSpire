@@ -27,6 +27,7 @@ private:
     RelicDatabase& operator=(const RelicDatabase&) = delete;
 
     std::unordered_map<RelicId, RelicDef> _defs;
+    std::vector<RelicId> _order;
 };
 
 const RelicDef* findRelicDef(const RelicId& id);

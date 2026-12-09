@@ -1,4 +1,8 @@
-#include "Relic/RelicDatabase.h"
+﻿#include "Relic/RelicDatabase.h"
+
+#include "Core/Rng.h"
+
+#include <algorithm>
 
 #include <cocos2d.h>
 #include "json/document.h"
@@ -182,7 +186,8 @@ bool readDocument(const std::string& path, rapidjson::Document& doc)
     return true;
 }
 
-bool loadRelicFile(const std::string& path, const std::string& pool, RelicDefinitions& defs)
+bool loadRelicFile(const std::string& path, const std::string& pool, RelicDefinitions& defs,
+                   std::vector<RelicId>& order)
 {
     rapidjson::Document doc;
     if (!readDocument(path, doc)) return false;
@@ -203,6 +208,7 @@ bool loadRelicFile(const std::string& path, const std::string& pool, RelicDefini
             CCLOG("[RelicDatabase] %s 中出现重复遗物 ID: %s", path.c_str(), id.c_str());
             return false;
         }
+        order.push_back(id);
     }
     return true;
 }
@@ -227,6 +233,7 @@ bool RelicDatabase::load(const std::string& indexPath)
     const auto separator = indexPath.find_last_of("/\\");
     const auto directory = separator == std::string::npos ? std::string() : indexPath.substr(0, separator + 1);
     RelicDefinitions loaded;
+    std::vector<RelicId> order;
     for (const auto& entry : index["files"].GetArray()) {
         std::string file;
         std::string pool = "shared";
@@ -242,10 +249,11 @@ bool RelicDatabase::load(const std::string& indexPath)
             CCLOG("[RelicDatabase] %s 中的遗物文件路径为空", indexPath.c_str());
             return false;
         }
-        if (!loadRelicFile(directory + file, pool, loaded)) return false;
+        if (!loadRelicFile(directory + file, pool, loaded, order)) return false;
     }
 
     _defs.swap(loaded);
+    _order.swap(order);
     CCLOG("[RelicDatabase] 载入 %zu 个遗物", _defs.size());
     return true;
 }
@@ -264,7 +272,9 @@ const RelicDef* RelicDatabase::find(const RelicId& defId) const
         definition.description = "战斗开始时，获得 2 点格挡。";
         definition.pool = "shared";
         definition.trigger = RelicTrigger::ON_BATTLE_START;
-        definition.effects.push_back({RelicEffectType::BLOCK, RelicTargetScope::SELF, 2, {}});
+        RelicEffect effect;
+        effect.value = 2;
+        definition.effects.push_back(effect);
         return definition;
     }();
     return &journeyBadge;
@@ -275,22 +285,34 @@ const RelicDef* findRelicDef(const RelicId& id)
     return RelicDatabase::instance().find(id);
 }
 
-// 按角色取初始遗物（JSON 里用 starterFor 标记）。
-// 头文件声明了但之前没实现，角色选择界面要用，补上。
+RelicInstance RelicDatabase::makeInstance(const RelicId& defId) const
+{
+    RelicInstance instance;
+    instance.defId = defId;
+    return instance;
+}
+
 RelicId RelicDatabase::starterForCharacter(const std::string& characterId) const
 {
-    if (characterId.empty())
-    {
-        return RelicId();
-    }
+    if (characterId.empty()) return {};
 
-    for (const auto& entry : _defs)
-    {
-        const RelicDef& def = entry.second;
-        if (!def.starterFor.empty() && def.starterFor == characterId)
-        {
-            return def.id;
-        }
+    for (const auto& id : _order) {
+        if (_defs.at(id).starterFor == characterId) return id;
     }
-    return RelicId();
+    return {};
+}
+
+RelicId RelicDatabase::rollRelic(Rng& rng, const std::vector<RelicId>& excludedIds,
+                                RelicRarity rarity, const std::string& characterPool) const
+{
+    std::vector<RelicId> candidates;
+    for (const auto& id : _order) {
+        const auto& def = _defs.at(id);
+        if (def.rarity != rarity) continue;
+        if (def.pool != "shared" && (characterPool.empty() || def.pool != characterPool)) continue;
+        if (std::find(excludedIds.begin(), excludedIds.end(), id) != excludedIds.end()) continue;
+        candidates.push_back(id);
+    }
+    if (candidates.empty()) return {};
+    return candidates[rng.range(0, static_cast<int>(candidates.size()) - 1)];
 }

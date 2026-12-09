@@ -45,7 +45,7 @@ void RelicBar::setRelics(const std::vector<RelicInstance>& relics)
     {
         for (std::size_t i = 0; i < relics.size(); ++i)
         {
-            if (_relics[i].defId != relics[i].defId)
+            if (_relics[i].defId != relics[i].defId || _relics[i].counter != relics[i].counter)
             {
                 same = false;
                 break;
