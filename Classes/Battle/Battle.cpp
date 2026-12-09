@@ -1,5 +1,7 @@
 ﻿#include "Battle.h"
 #include "Rules/PowerHooks.h"
+#include "Character/CharacterDatabase.h"
+#include "Relic/RelicSystem.h"
 #include "Enemy/EnemyDatabase.h"
 #include <cocos2d.h>
 #include <algorithm>
@@ -88,6 +90,8 @@ void Battle::start(){
         p.exhaust.clear();
         rng.shuffle(p.draw);        // 每人独立洗牌（同一 seed 下结果确定）
         p.character.resetForBattle();
+        p.pendingEnergy = 0;
+        for (auto& relic : p.relics) relic.used = false;
     }
 
     currentPlayer = 0;
@@ -96,16 +100,10 @@ void Battle::start(){
     turn          = 1;
     phase         = Phase::PLAYER;
 
-    players[currentPlayer].character.startTurn();
-    PowerHooks::instance().onTurnStart(*this, players[currentPlayer]);
-
-    if (dealAllAtStart) {
-        // 测试模式：整副牌直接进手牌（绕过 10 张上限和抽牌堆）
-        moveCards(players[currentPlayer].draw, players[currentPlayer].hand);
-    } else {
-        drawToHand(cardPerTurn);
-    }
-    syncRunState();
+    RelicBattleContext context{*this};
+    RelicSystem::onBattleStart(context);
+    beginPlayerTurn();
+    if (!enemyList.empty()) checkBattleEnd();
 
     CCLOG("[Battle] 开始：%zu 名玩家，%zu 个敌人", players.size(), enemyList.size());
     for (std::size_t i = 0; i < players.size(); ++i) {
@@ -220,11 +218,35 @@ void Battle::syncRunState() {
             run.players[i].hp    = players[i].character.hp;
             run.players[i].maxHp = players[i].character.maxHp;
             run.players[i].uid   = players[i].character.uid;
+            run.players[i].relics = players[i].relics;
         }
     }
 }
 
 // ---------------- 回合流程 ----------------
+
+void Battle::beginPlayerTurn()
+{
+    auto& slot = current();
+    const int openingBlock = slot.character.block;
+    slot.character.startTurn();
+    // 首回合前没有上一回合，保留开战或队友赋予的格挡。
+    if (turn == 1) slot.character.block = openingBlock;
+    slot.character.energy += slot.pendingEnergy;
+    slot.pendingEnergy = 0;
+    PowerHooks::instance().onTurnStart(*this, slot);
+
+    if (turn == 1 && dealAllAtStart) {
+        // 测试模式：整副牌直接进手牌（绕过 10 张上限和抽牌堆）
+        moveCards(slot.draw, slot.hand);
+    } else {
+        drawToHand(cardPerTurn + slot.bonusDrawPerTurn);
+    }
+
+    RelicBattleContext context{*this};
+    RelicSystem::onTurnStart(context, currentPlayer, turn);
+    syncRunState();
+}
 
 void Battle::endTurn() {
     if(phase != Phase::PLAYER)  return;
@@ -234,16 +256,18 @@ void Battle::endTurn() {
     if (allPlayersDown()) { phase = Phase::DEFEAT; syncRunState(); return; }
     moveCards(slot.hand, slot.discard);       // 手牌进弃牌堆
     slot.character.endTurn(turn);              // 清护甲、状态递减、清理到期的临时力量/敏捷
-    PowerHooks::instance().onTurnEnd(*this, slot);                 // 金属化 / 自燃（清护甲之后再结算，格挡能保留到敌方回合）
+    PowerHooks::instance().onTurnEnd(*this, slot);
+    RelicBattleContext context{*this};
+    RelicSystem::onTurnEnd(context, currentPlayer);
+    checkBattleEnd();
+    if (finished()) return;
     ++playersEnded;
 
     // 还有玩家没行动 -> 下一个
     if (playersEnded < (int)players.size()) {
         ++currentPlayer;
-        players[currentPlayer].character.startTurn();
-        PowerHooks::instance().onTurnStart(*this, players[currentPlayer]);
-        drawToHand(cardPerTurn);
-        syncRunState();
+        beginPlayerTurn();
+        checkBattleEnd();
         return;
     }
 
@@ -258,18 +282,16 @@ void Battle::endTurn() {
         enemy.endTurn();                      // 回合类状态递减（护甲保留到玩家回合）
 
         if (allPlayersDown()) { phase = Phase::DEFEAT; syncRunState(); return; }
+        checkBattleEnd();
+        if (finished()) return;
     }
 
     // 新一轮
     playersEnded  = 0;
     currentPlayer = 0;
     ++turn;
-    players[currentPlayer].character.startTurn();
-    PowerHooks::instance().onTurnStart(*this, players[currentPlayer]);
     phase = Phase::PLAYER;
-    drawToHand(cardPerTurn);
-    syncRunState();
-
+    beginPlayerTurn();
     checkBattleEnd();
 }
 
@@ -419,7 +441,7 @@ bool Battle::playCard(std::size_t handIndex, int targetIndex){
             CCLOG("[Battle] 传递：%s 把「%s」交给 %s",
                   slot.character.name.c_str(), def->name.c_str(),
                   players[static_cast<std::size_t>(target)].character.name.c_str());
-            checkBattleEnd();
+            finishCardPlay(*def);
             return true;
         }
 
@@ -436,8 +458,18 @@ bool Battle::playCard(std::size_t handIndex, int targetIndex){
         slot.discard.push_back(played);
     }
 
-    checkBattleEnd();
+    finishCardPlay(*def);
     return true;
+}
+
+void Battle::finishCardPlay(const CardDef& def)
+{
+    if (!finished()) {
+        RelicBattleContext context{*this};
+        RelicSystem::onCardPlayed(context, currentPlayer, def);
+        syncRunState();
+    }
+    checkBattleEnd();
 }
 
 void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex)
@@ -654,26 +686,49 @@ void Battle::resolveEffect(const CardDef& def, const CardEffect& e, bool upgrade
 // 当前玩家 -> 敌人
 void Battle::damageEnemy(Enemy& enemy, int base)
 {
-    if (!enemy.alive()) return;
+    const bool wasAlive = enemy.alive();
+    if (!wasAlive) return;
 
     const Character& me = current().character;
     const int dmg  = me.outgoingDamage(base);   // 玩家力量/虚弱
     const int lost = enemy.takeDamage(dmg);     // 敌人易伤/格挡
-
-    BattleEvent ev;
-    ev.type = BattleEvent::Type::ENEMY_HIT;
-    ev.enemyIndex = static_cast<int>(&enemy - enemyList.data());
-    ev.amount = lost;
-    _events.push_back(ev);
+    recordEnemyHit(enemy, lost, wasAlive, currentPlayer);
 
     CCLOG("[Battle] %s 对 %s 造成 %d（掉血 %d），剩 %d",
           me.name.c_str(), enemy.name.c_str(), dmg, lost, enemy.hp);
 }
 
+void Battle::damageEnemyFixed(Enemy& enemy, int amount, std::size_t killerPlayerIndex)
+{
+    const bool wasAlive = enemy.alive();
+    if (!wasAlive || amount <= 0) return;
+
+    const int absorbed = std::min(enemy.block, amount);
+    enemy.block -= absorbed;
+    const int lost = std::min(enemy.hp, amount - absorbed);
+    enemy.hp -= lost;
+    recordEnemyHit(enemy, lost, wasAlive, killerPlayerIndex);
+}
+
+void Battle::recordEnemyHit(Enemy& enemy, int lost, bool wasAlive, std::size_t killerPlayerIndex)
+{
+    const auto enemyIndex = static_cast<std::size_t>(&enemy - enemyList.data());
+    BattleEvent event;
+    event.type = BattleEvent::Type::ENEMY_HIT;
+    event.enemyIndex = static_cast<int>(enemyIndex);
+    event.amount = lost;
+    _events.push_back(event);
+
+    if (wasAlive && !enemy.alive()) {
+        RelicBattleContext context{*this};
+        RelicSystem::onEnemyKilled(context, killerPlayerIndex, enemyIndex);
+    }
+}
+
 // 敌人 -> 指定玩家
 void Battle::enemyAttack(Enemy& enemy, std::size_t target, int base)
 {
-    if (target >= players.size() || target < 0) return;
+    if (target >= players.size() || !enemy.alive()) return;
     Character& c = players[target].character;
 
     const int dmg  = enemy.outgoingDamage(base);  // 敌人力量/虚弱
@@ -688,10 +743,16 @@ void Battle::enemyAttack(Enemy& enemy, std::size_t target, int base)
 
     CCLOG("[Battle] %s 攻击 %s(#%u) %d（掉血 %d），HP %d/%d",
           enemy.name.c_str(), c.name.c_str(), c.uid, dmg, lost, c.hp, c.maxHp);
+
+    if (lost > 0) {
+        RelicBattleContext context{*this};
+        RelicSystem::onPlayerHpLoss(context, target, static_cast<std::size_t>(ev.enemyIndex), lost);
+    }
 }
 
 void Battle::checkBattleEnd()
 {
+    if (finished()) return;
     if (allPlayersDown()) {
         phase = Phase::DEFEAT;
         syncRunState();
@@ -711,6 +772,8 @@ void Battle::checkBattleEnd()
             CCLOG("[Battle] 胜利：%s(#%u) 被救回 1 点血", c.name.c_str(), c.uid);
         }
     }
+    RelicBattleContext context{*this};
+    RelicSystem::onBattleVictory(context);
     syncRunState();
 }
 
@@ -744,11 +807,11 @@ void Battle::executeEnemyAction(Enemy& enemy) {
     {
         const int times = std::max(1, a->times);
         for (int i = 0; i < times; ++i) {
-            if (allPlayersDown()) return;
+            if (!enemy.alive() || allPlayersDown()) return;
 
             switch (a->attackType) {
             case EnemyAttackType::ALL:                       // 打所有人
-                for (std::size_t t = 0; t < players.size(); ++t) {
+                for (std::size_t t = 0; t < players.size() && enemy.alive(); ++t) {
                     if (players[t].character.alive()) enemyAttack(enemy, t, a->value);
                 }
                 break;
@@ -810,16 +873,20 @@ void Battle::addPlayerFromRun(std::size_t runIndex)
     }
 
     const PlayerRunState& pr = run.players[runIndex];
+    const auto* def = CharacterDatabase::instance().find(pr.characterId);
 
     Character c;
     c.uid       = pr.uid;
     c.id        = pr.characterId;
-    c.name      = pr.characterId;     // TODO: 以后从角色表取中文名
+    c.name      = def ? def->name : pr.characterId;
     c.maxHp     = pr.maxHp;
     c.hp        = pr.hp;              // 战斗初始血量
-    c.maxEnergy = 3;                  // TODO: 以后从角色/遗物算
+    c.maxEnergy = (def ? def->energy : 3) + RelicSystem::computeMaxEnergyBonus(pr.relics);
 
     addPlayer(c, pr.deck);
+    auto& slot = players.back();
+    slot.relics = pr.relics;
+    slot.bonusDrawPerTurn = RelicSystem::computeDrawBonus(pr.relics);
 }
 
 void Battle::addPlayersFromRun()

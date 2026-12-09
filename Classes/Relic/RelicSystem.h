@@ -4,11 +4,16 @@
 #include <cstddef>
 #include <vector>
 
+#include "Relic/RelicDef.h"
 #include "Relic/RelicInstance.h"
 
-struct CardDef;
+class Battle;
 struct PlayerRunState;
-struct RelicBattleContext;
+
+struct RelicBattleContext
+{
+    Battle& battle;
+};
 
 class RelicSystem
 {
@@ -26,6 +31,15 @@ public:
         std::size_t enemyIndex);
     static void onTurnEnd(RelicBattleContext& context, std::size_t ownerIndex);
     static void onBattleVictory(RelicBattleContext& context);
+
+private:
+    static void trigger(Battle& battle, std::size_t ownerIndex, RelicTrigger event, int turn,
+                        const CardDef* card = nullptr, std::size_t attackerIndex = 0);
+    static void applyEffect(Battle& battle, const RelicEffect& effect,
+                            std::size_t ownerIndex, std::size_t attackerIndex);
+    static void applyToPlayer(Battle& battle, const RelicEffect& effect, std::size_t playerIndex);
+    static void applyToEnemy(Battle& battle, const RelicEffect& effect,
+                             std::size_t ownerIndex, std::size_t enemyIndex);
 };
 
 #endif // RELIC_SYSTEM_H

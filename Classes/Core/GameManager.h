@@ -8,6 +8,7 @@
 #include "Card/Deck.h"
 #include "Character/CharacterDatabase.h"
 #include "Core/CharacterSelect.h"
+#include "Relic/RelicDatabase.h"
 
 #include <cstdint>
 #include <vector>
@@ -29,6 +30,17 @@ private:
 
     // 初始化进入菜单
     GameManager() : currentState(GameState::MENU) {}
+
+    void grantStarterRelics() {
+        const auto& database = RelicDatabase::instance();
+        std::vector<RelicReward> rewards;
+        rewards.reserve(runState.players.size());
+        for (const auto& player : runState.players) {
+            const auto id = database.starterForCharacter(player.characterId);
+            if (!id.empty()) rewards.push_back({player.uid, id});
+        }
+        runState.grantRelicRewards(rewards);
+    }
 
 public:
     // 直接获取游戏状态
@@ -72,6 +84,7 @@ public:
         for (auto& p : runState.players) {
             p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副，每张牌独立 uid
         }
+        grantStarterRelics();
 
         rng.reseed(seed);
         currentState = GameState::CHARACTER;
@@ -110,7 +123,7 @@ public:
         for (auto& p : runState.players) {
             p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副
         }
-
+        grantStarterRelics();
 
         rng.reseed(seed);
         currentState = GameState::MAP;

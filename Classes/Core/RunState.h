@@ -96,6 +96,8 @@ struct RunState
     // 传入同一次奖励的全部发放项。校验失败时，所有玩家的遗物保持原样。
     RelicRewardResult grantRelicRewards(const std::vector<RelicReward>& rewards);
 
+    std::vector<RelicId> allOwnedRelicIds() const;
+
     std::size_t playerCount() const { return players.size(); }
 
     // 全队总血量（结算/UI 汇总用）

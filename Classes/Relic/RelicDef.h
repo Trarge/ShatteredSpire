@@ -61,10 +61,10 @@ enum class RelicEffectType
 
 struct RelicEffect
 {
-    RelicEffectType type;
-    RelicTargetScope scope;
-    int value;
-    StatusType status;  // 仅 APPLY_STATUS 效果读取
+    RelicEffectType type = RelicEffectType::BLOCK;
+    RelicTargetScope scope = RelicTargetScope::SELF;
+    int value = 0;
+    StatusType status = StatusType::STRENGTH;  // 仅 APPLY_STATUS 效果读取
 };
 
 struct RelicDef
