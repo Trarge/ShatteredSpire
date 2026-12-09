@@ -111,8 +111,10 @@ list(APPEND GAME_HEADER
      Classes/Core/RunState.h
      Classes/Core/Seed.h
      Classes/Network/NetworkTypes.h
+     Classes/Network/NetworkJsonCodec.h
      Classes/Network/MessageCodec.h
      Classes/Network/IMessageTransport.h
+     Classes/Network/WebSocketTransport.h
      Classes/Network/DirectTcpTransport.h
      Classes/Network/LanServer.h
      Classes/Network/LanClient.h
@@ -150,7 +152,9 @@ list(APPEND GAME_SOURCE
      Classes/Rules/PowerHooks.cpp
      Classes/Character/CharacterDatabase.cpp
      Classes/Core/CharacterSelect.cpp
+     Classes/Network/NetworkJsonCodec.cpp
      Classes/Network/MessageCodec.cpp
+     Classes/Network/WebSocketTransport.cpp
      Classes/Network/DirectTcpTransport.cpp
      Classes/Network/LanServer.cpp
      Classes/Network/LanClient.cpp

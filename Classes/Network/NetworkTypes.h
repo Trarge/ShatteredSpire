@@ -64,7 +64,13 @@ namespace network {
 		REJECT = 7,
 		PING = 8,
 		PONG = 9,
-		LEAVE = 10
+		LEAVE = 10,
+		CREATE_ROOM = 11,
+		ROOM_CREATED = 12,
+		JOIN_ROOM = 13,
+		START_REQUEST = 14,
+		LEFT_ROOM = 15,
+		GAME_MESSAGE_TO = 16
 	};
 
 	enum class NetworkEventType {
@@ -74,16 +80,20 @@ namespace network {
 		GAME_STARTED,
 		GAME_MESSAGE,
 		CONNECTION_LOST,
-		ERROR
+		NETWORK_ERROR
 	};
 
 	struct NetworkMessage {
 		MessageType type = MessageType::PING;  //设置初始值
 		std::vector<std::string> fields;
+
+		std::string payloadJson;
+		std::uint8_t senderPlayerId = kInvalidPlayerId;
+		std::uint8_t targetPlayerId = kInvalidPlayerId;
 	};
 
 	struct NetworkEvent {
-		NetworkEventType type = NetworkEventType::ERROR;
+		NetworkEventType type = NetworkEventType::NETWORK_ERROR;
 		std::uint8_t playerId = kInvalidPlayerId;
 		NetworkMessage message;
 		std::string detail;
@@ -98,6 +108,8 @@ namespace network {
 
 	struct RoomSnapshot {
 		NetworkBattleMode mode = NetworkBattleMode::COOP_VS_CPU;
+		std::uint16_t cpuStatMultiplier = 1;
+		std::string roomCode;
 		bool gameStarted = false;
 		std::vector<PlayerSlot> players;
 
@@ -139,6 +151,12 @@ namespace network {
 		case MessageType::PING: return "PING";
 		case MessageType::PONG: return "PONG";
 		case MessageType::LEAVE: return "LEAVE";
+		case MessageType::CREATE_ROOM: return "CREATE_ROOM";
+		case MessageType::ROOM_CREATED: return "ROOM_CREATED";
+		case MessageType::JOIN_ROOM: return "JOIN_ROOM";
+		case MessageType::START_REQUEST: return "START_REQUEST";
+		case MessageType::LEFT_ROOM: return "LEFT_ROOM";
+		case MessageType::GAME_MESSAGE_TO: return "GAME_MESSAGE_TO";
 		}
 		return "UNKNOWN";
 	}
