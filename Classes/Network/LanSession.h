@@ -53,6 +53,7 @@ private:
 
     void handleMessage(const NetworkMessage& message);
     void handleRoomCreated(const NetworkMessage& message);
+    void handleJoinedRoom(const NetworkMessage& message);
     void handleRoomState(const NetworkMessage& message);
     void handleStart(const NetworkMessage& message);
     void handleReject(const NetworkMessage& message);

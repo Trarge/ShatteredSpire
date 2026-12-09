@@ -70,7 +70,8 @@ namespace network {
 		JOIN_ROOM = 13,
 		START_REQUEST = 14,
 		LEFT_ROOM = 15,
-		GAME_MESSAGE_TO = 16
+		GAME_MESSAGE_TO = 16,
+		JOINED_ROOM = 17
 	};
 
 	enum class NetworkEventType {
@@ -157,6 +158,7 @@ namespace network {
 		case MessageType::START_REQUEST: return "START_REQUEST";
 		case MessageType::LEFT_ROOM: return "LEFT_ROOM";
 		case MessageType::GAME_MESSAGE_TO: return "GAME_MESSAGE_TO";
+		case MessageType::JOINED_ROOM: return "JOINED_ROOM";
 		}
 		return "UNKNOWN";
 	}

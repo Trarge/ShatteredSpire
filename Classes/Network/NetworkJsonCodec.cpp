@@ -62,7 +62,8 @@ const MessageName kMessageTypes[] = {
     { "JOIN_ROOM",       MessageType::JOIN_ROOM },
     { "START_REQUEST",   MessageType::START_REQUEST },
     { "LEFT_ROOM",       MessageType::LEFT_ROOM },
-    { "GAME_MESSAGE_TO", MessageType::GAME_MESSAGE_TO }
+    { "GAME_MESSAGE_TO", MessageType::GAME_MESSAGE_TO },
+    { "JOINED_ROOM",     MessageType::JOINED_ROOM }
 };
 //判断改类型是存在与已有type中
 bool parseMessageType(const std::string& name, MessageType& type)

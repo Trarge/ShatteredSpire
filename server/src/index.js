@@ -128,6 +128,22 @@ function handleJoinRoom(socket, message) {
             room
         });
 
+        const player = room.playerFor(socket);
+
+        if (!player) {
+            sendReject(
+                socket,
+                "PLAYER_NOT_IN_ROOM",
+                "Player is missing"
+            );
+            return;
+        }
+
+        sendJson(socket, "JOINED_ROOM", [
+            room.code,
+            String(player.playerId)
+        ]);
+
         broadcastRoom(room);
     } catch (error) {
         sendReject(

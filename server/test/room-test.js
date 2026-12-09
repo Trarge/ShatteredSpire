@@ -150,6 +150,17 @@ async function main() {
     // 2. 客户端加入
     guest.send("JOIN_ROOM", [roomCode, "Guest"]);
 
+    const joined = await guest.waitFor("JOINED_ROOM");
+
+    if (
+        joined.fields[0] !== roomCode ||
+        joined.fields[1] !== "1"
+    ) {
+        throw new Error(
+            "JOINED_ROOM did not assign the correct player id"
+        );
+    }
+
     await host.waitFor(
         "ROOM_STATE",
         message => roomStateHasPlayers(message, 2)

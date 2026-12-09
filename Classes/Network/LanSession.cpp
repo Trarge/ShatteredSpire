@@ -280,6 +280,10 @@ void LanSession::handleMessage(const NetworkMessage& message)
         handleRoomCreated(message);
         break;
 
+    case MessageType::JOINED_ROOM:
+        handleJoinedRoom(message);
+        break;
+
     case MessageType::ROOM_STATE:
         handleRoomState(message);
         break;
@@ -317,6 +321,32 @@ void LanSession::handleRoomCreated(const NetworkMessage& message)
     {
         _room.roomCode = message.fields[0];
         _localPlayerId = parsePlayerId(message.fields[1]);
+    }
+
+    _state = SessionState::LOBBY;
+}
+
+void LanSession::handleJoinedRoom(const NetworkMessage& message)
+{
+    if (message.fields.size() < 2)
+    {
+        pushEvent(
+            NetworkEventType::NETWORK_ERROR,
+            message,
+            "JOINED_ROOM字段不足");
+        return;
+    }
+
+    _room.roomCode = message.fields[0];
+    _localPlayerId = parsePlayerId(message.fields[1]);
+
+    if (_localPlayerId == kInvalidPlayerId)
+    {
+        pushEvent(
+            NetworkEventType::NETWORK_ERROR,
+            message,
+            "JOINED_ROOM玩家编号无效");
+        return;
     }
 
     _state = SessionState::LOBBY;
@@ -379,18 +409,6 @@ void LanSession::handleRoomState(const NetworkMessage& message)
 
         room.players.push_back(player);
         index += 4;
-    }
-
-    if (_localPlayerId == kInvalidPlayerId)
-    {
-        for (const PlayerSlot& player : room.players)
-        {
-            if (player.name == _playerName)
-            {
-                _localPlayerId = player.playerId;
-                break;
-            }
-        }
     }
 
     _room = std::move(room);
