@@ -112,12 +112,8 @@ list(APPEND GAME_HEADER
      Classes/Core/Seed.h
      Classes/Network/NetworkTypes.h
      Classes/Network/NetworkJsonCodec.h
-     Classes/Network/MessageCodec.h
-     Classes/Network/IMessageTransport.h
      Classes/Network/WebSocketTransport.h
-     Classes/Network/DirectTcpTransport.h
      Classes/Network/LanServer.h
-     Classes/Network/LanClient.h
      Classes/Network/LanSession.h
      Classes/Network/NetworkBattleBridge.h
      Classes/Relic/Relic.h
@@ -153,11 +149,8 @@ list(APPEND GAME_SOURCE
      Classes/Character/CharacterDatabase.cpp
      Classes/Core/CharacterSelect.cpp
      Classes/Network/NetworkJsonCodec.cpp
-     Classes/Network/MessageCodec.cpp
      Classes/Network/WebSocketTransport.cpp
-     Classes/Network/DirectTcpTransport.cpp
      Classes/Network/LanServer.cpp
-     Classes/Network/LanClient.cpp
      Classes/Network/LanSession.cpp
      Classes/Network/NetworkBattleBridge.cpp
      Classes/Relic/RelicDatabase.cpp
@@ -212,10 +205,6 @@ else()
 endif()
 
 target_link_libraries(${APP_NAME} PRIVATE cocos2d)
-
-if(WIN32)
-    target_link_libraries(${APP_NAME} PRIVATE ws2_32)
-endif()
 
 target_include_directories(${APP_NAME}
         PRIVATE Classes

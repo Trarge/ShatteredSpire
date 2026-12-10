@@ -46,7 +46,6 @@ namespace network {
 
 	enum class SessionState {
 		IDLE,
-		LISTENING,
 		CONNECTING,
 		HANDSHAKING,
 		LOBBY,

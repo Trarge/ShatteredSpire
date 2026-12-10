@@ -3,7 +3,7 @@
 //
 // 实现说明：
 //   把 WebSocket 文本和 NetworkMessage 互相转换，是网络层唯一的 JSON
-//   语法入口。LanClient/LanSession 不直接调用 RapidJSON。
+//   语法入口。LanSession不直接调用RapidJSON。
 //
 // 解码流程：
 //   1. 解析 JSON 文本，检查根节点是对象。

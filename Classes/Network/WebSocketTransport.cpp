@@ -6,16 +6,13 @@ namespace network {
 namespace {
 
 //将收到的消息传递给主线程，以避免网络传递的子线程去开启UI渲染的主线程，与原本运行的主线程冲突崩溃
-void runOnCocosThread(std::function<void()> function)
-{
+void runOnCocosThread(std::function<void()> function){
     cocos2d::Director::getInstance()
         ->getScheduler()
         ->performFunctionInCocosThread(std::move(function));
 }
 
-const char* errorText(
-    cocos2d::network::WebSocket::ErrorCode error)
-{
+const char* errorText(cocos2d::network::WebSocket::ErrorCode error){
     using ErrorCode = cocos2d::network::WebSocket::ErrorCode;
 
     switch (error)
@@ -55,9 +52,7 @@ void WebSocketTransport::setHandlers(
     _onError = std::move(onError);
 }
 
-bool WebSocketTransport::connect(
-    const std::string& url,
-    std::string& error)
+bool WebSocketTransport::connect(const std::string& url,std::string& error)
 {
     error.clear();
 
@@ -107,18 +102,13 @@ bool WebSocketTransport::sendText(const std::string& text)
 
 bool WebSocketTransport::isOpen()
 {
-    return _socket != nullptr
-        && _socket->getReadyState()
-            == cocos2d::network::WebSocket::State::OPEN;
+    return _socket != nullptr && _socket->getReadyState() == cocos2d::network::WebSocket::State::OPEN;
 }
 
-void WebSocketTransport::onOpen(
-    cocos2d::network::WebSocket* socket)
+void WebSocketTransport::onOpen(cocos2d::network::WebSocket* socket)
 {
-    (void)socket;
-
-    auto callback = _onOpen;
-    runOnCocosThread([callback]()
+    auto callback = _onOpen;     //防止异步修改
+    runOnCocosThread([callback]()    //传回主线程
     {
         if (callback)
         {
