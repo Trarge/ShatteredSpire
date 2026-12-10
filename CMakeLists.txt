@@ -110,6 +110,8 @@ list(APPEND GAME_HEADER
      Classes/Core/Rng.h
      Classes/Core/RunState.h
      Classes/Core/Seed.h
+     Classes/Map/Map.h
+     Classes/Map/MapGenerator.h
      Classes/Network/NetworkTypes.h
      Classes/Network/NetworkJsonCodec.h
      Classes/Network/WebSocketTransport.h
@@ -144,6 +146,8 @@ list(APPEND GAME_SOURCE
      Classes/Card/CardDatabase.cpp
      Classes/Card/Deck.cpp
      Classes/Core/RunState.cpp
+     Classes/Map/Map.cpp
+     Classes/Map/MapGenerator.cpp
      Classes/Enemy/EnemyDatabase.cpp
      Classes/Rules/PowerHooks.cpp
      Classes/Character/CharacterDatabase.cpp

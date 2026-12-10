@@ -11,6 +11,16 @@ bool PlayerRunState::hasRelic(const RelicId& id) const
         });
 }
 
+MapNodeOutcome RunState::enterMapNode(int nodeId)
+{
+    return map.enterNode(*this, nodeId);
+}
+
+MapNodeOutcome RunState::completeCurrentMapNode()
+{
+    return map.completeCurrentNode(*this);
+}
+
 std::vector<RelicId> RunState::allOwnedRelicIds() const
 {
     std::vector<RelicId> ids;

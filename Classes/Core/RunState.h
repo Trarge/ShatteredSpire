@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "Card/CardInstance.h"
+#include "Map/Map.h"
 #include "Relic/RelicInstance.h"
 
 // ---------------------------------------------------------------
@@ -30,12 +31,6 @@ struct PlayerRunState
     bool isDead() const { return maxHp > 0 && hp <= 0; }
 };
 
-struct RelicReward
-{
-    std::uint32_t playerUid;
-    RelicId relicId;
-};
-
 enum class RelicRewardResult
 {
     GRANTED,
@@ -53,6 +48,7 @@ struct RunState
     std::vector<PlayerRunState> players;
     int floor = 0;
     std::uint32_t seed = 0;
+    DungeonMap map;
 
     // 卡牌永久成长：key = CardInstance::uid，value = 累加值（跨战斗保留，换 run 清空）
     std::unordered_map<std::uint32_t, int> cardBonus;
@@ -82,6 +78,7 @@ struct RunState
         }
         floor = 1;
         seed  = newseed;
+        map.generate(newseed);
     }
 
     // 多人开局：每人一个角色 id
@@ -97,6 +94,9 @@ struct RunState
     RelicRewardResult grantRelicRewards(const std::vector<RelicReward>& rewards);
 
     std::vector<RelicId> allOwnedRelicIds() const;
+
+    MapNodeOutcome enterMapNode(int nodeId);
+    MapNodeOutcome completeCurrentMapNode();
 
     std::size_t playerCount() const { return players.size(); }
 
