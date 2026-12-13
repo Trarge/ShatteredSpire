@@ -114,6 +114,35 @@ bool TopBar::init(const std::function<void()>& onDeck,
     setDeckCount(0);
     setTurn(0);
 
+    // 药水槽悬停说明（药水系统还没接，先给占位文案）
+    auto mouse = EventListenerMouse::create();
+    mouse->onMouseMove = [this](EventMouse* event) {
+        if (!isVisible() || !_onHover)
+        {
+            return;
+        }
+
+        const Vec2 world(event->getCursorX(), event->getCursorY());
+        const Vec2 local = convertToNodeSpace(world);
+        const bool overPotions = local.x >= 328.0f && local.x <= 418.0f &&
+                                 local.y >= 4.0f && local.y <= 44.0f;
+        if (overPotions == _hoverPotion)
+        {
+            return;
+        }
+        _hoverPotion = overPotions;
+
+        if (overPotions)
+        {
+            _onHover("药水", "药水槽：目前还没有获得药水（药水系统尚未接入）", world);
+        }
+        else
+        {
+            _onHover("", "", world);
+        }
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
+
     return true;
 }
 
@@ -150,6 +179,14 @@ void TopBar::setTurn(int turn)
 {
     _turn = turn;
     _turnLabel->setString(StringUtils::format("第 %d 回合", turn));
+}
+
+void TopBar::setCenterText(const std::string& text)
+{
+    if (_turnLabel != nullptr)
+    {
+        _turnLabel->setString(text);
+    }
 }
 
 void TopBar::rebuildPotions()

@@ -1,4 +1,4 @@
-﻿#ifndef BATTLE_H
+#ifndef BATTLE_H
 #define BATTLE_H
 
 #include <vector>
@@ -35,6 +35,7 @@ struct BattleEvent
     int  enemyIndex = -1;    // 相关敌人下标
     int  playerIndex = -1;   // 相关玩家下标
     int  amount = 0;         // 实际掉血量（0 表示被格挡）
+    int  blocked = 0;        // 本次被护甲吸收的伤害（UI 用来实时扣护甲）
     std::string relicId;
 };
 

@@ -615,7 +615,7 @@
     {
         "uid": "ic_bloodletting",
         "name": "放血",
-        "description": "失去 3 点生命，获得 {0} 点能量。",
+        "description": "失去 3 点生命，获得 {1} 点能量。",
         "type": "SKILL",
         "rarity": "UNCOMMON",
         "target": "SELF",
@@ -946,7 +946,7 @@
     {
         "uid": "ic_hemokinesis",
         "name": "血液沸腾",
-        "description": "失去 2 点生命，造成 {0} 点伤害。",
+        "description": "失去 2 点生命，造成 {1} 点伤害。",
         "type": "ATTACK",
         "rarity": "UNCOMMON",
         "target": "SINGLE_ENEMY",
@@ -1626,6 +1626,7 @@
                 "value": 3,
                 "valueUpgraded": 4,
                 "times": 1,
+                "target": "SELF",
                 "attribute": "MAX_HP"
             }
         ],
@@ -1753,7 +1754,7 @@
     {
         "uid": "ic_offering",
         "name": "供奉",
-        "description": "失去 6 点生命，获得 2 点能量，抽 {0} 张牌。",
+        "description": "失去 6 点生命，获得 2 点能量，抽 {2} 张牌。",
         "type": "SKILL",
         "rarity": "RARE",
         "target": "SELF",

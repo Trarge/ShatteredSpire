@@ -1,4 +1,4 @@
-﻿#include "Battle.h"
+#include "Battle.h"
 #include "Rules/PowerHooks.h"
 #include "Character/CharacterDatabase.h"
 #include "Relic/RelicSystem.h"
@@ -739,6 +739,7 @@ void Battle::enemyAttack(Enemy& enemy, std::size_t target, int base)
     ev.enemyIndex = static_cast<int>(&enemy - enemyList.data());
     ev.playerIndex = static_cast<int>(target);
     ev.amount = lost;
+    ev.blocked = dmg - lost;   // 被护甲吃掉的部分，UI 用来逐次扣护甲
     _events.push_back(ev);
 
     CCLOG("[Battle] %s 攻击 %s(#%u) %d（掉血 %d），HP %d/%d",

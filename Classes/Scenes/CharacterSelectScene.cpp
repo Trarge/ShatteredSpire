@@ -313,8 +313,8 @@ void CharacterSelectScene::onContinue(Ref* sender)
         return;   // 还没选角色
     }
 
-    // 地图还没做，先直接进战斗
-    SceneRouter::goTo(GameState::BATTLE);
+    // 选完角色 -> 进入冒险地图
+    SceneRouter::goTo(GameState::MAP);
 }
 
 void CharacterSelectScene::onBack(Ref* sender)

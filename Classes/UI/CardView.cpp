@@ -266,7 +266,13 @@ void CardView::rebuildDescription()
         if (index >= 0 && index < static_cast<int>(_def.effects.size()))
         {
             const CardEffect& e = _def.effects[static_cast<std::size_t>(index)];
-            const int base = (_inst.upgraded && e.valueUpgraded >= 0) ? e.valueUpgraded : e.value;
+            int base = (_inst.upgraded && e.valueUpgraded >= 0) ? e.valueUpgraded : e.value;
+
+            // TRANSFORM 的 value 是"变化量"（失血 -2、降力量 -2），卡面写的是数量，取绝对值
+            if (e.type == EffectType::TRANSFORM)
+            {
+                base = std::abs(base);
+            }
 
             int shown = base;
             if (e.type == EffectType::DAMAGE && _damageResolver)

@@ -16,6 +16,7 @@
 #include "UI/TopBar.h"
 #include "UI/RelicBar.h"
 #include "UI/DisplaySettings.h"
+#include "UI/Tooltip.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
@@ -104,17 +105,40 @@ void BattleScene::setupBattle()
     _battle->addPlayersFromRun();          // 血量 / 牌组从 RunState 带进来
     _battle->setLocalPlayer(0);            // 单机：本地玩家就是 0 号
 
-    Enemy enemy = EnemyDatabase::instance().spawn("cultist");
-    if (!enemy.alive())
+    // 按当前地图节点生成敌人（精英/Boss 有血量倍率）
+    const MapEncounterSpec spec = run.map.buildCurrentEncounter();
+    if (!spec.enemyIds.empty())
     {
-        // 敌表没加载 / id 写错时的兜底，避免一进战斗就「敌人已死」
-        CCLOG("[BattleScene] 敌人生成失败（检查 data/enemies/index.json）");
-        enemy.defId = "";
-        enemy.name  = "测试敌人";
-        enemy.maxHp = 20;
-        enemy.hp    = 20;
+        for (const auto& enemyId : spec.enemyIds)
+        {
+            Enemy e = EnemyDatabase::instance().spawn(enemyId);
+            if (!e.alive())
+            {
+                continue;
+            }
+            if (spec.hpMultiplier > 0.0f && spec.hpMultiplier != 1.0f)
+            {
+                e.maxHp = std::max(1, static_cast<int>(e.maxHp * spec.hpMultiplier));
+                e.hp    = e.maxHp;
+            }
+            _battle->addEnemy(e);
+        }
     }
-    _battle->addEnemy(enemy);
+
+    // 兜底：地图没配置（比如从菜单直接进战斗）时至少有一个敌人
+    if (_battle->enemies().empty())
+    {
+        Enemy enemy = EnemyDatabase::instance().spawn("cultist");
+        if (!enemy.alive())
+        {
+            CCLOG("[BattleScene] 敌人生成失败（检查 data/enemies/index.json）");
+            enemy.defId = "";
+            enemy.name  = "测试敌人";
+            enemy.maxHp = 20;
+            enemy.hp    = 20;
+        }
+        _battle->addEnemy(enemy);
+    }
 
     _battle->start();
 }
@@ -165,6 +189,17 @@ void BattleScene::buildHud()
     _relicBar->setPosition(origin.x + 24.0f, origin.y + 548.0f);
     this->addChild(_relicBar, 11);
 
+    // 悬停说明面板（遗物 / 药水 / 状态共用）
+    _tooltip = Tooltip::create();
+    this->addChild(_tooltip, 35);
+
+    _topBar->setHoverHandler([this](const std::string& t, const std::string& b, const Vec2& p) {
+        showTooltip(t, b, p, _topBar);
+    });
+    _relicBar->setHoverHandler([this](const std::string& t, const std::string& b, const Vec2& p) {
+        showTooltip(t, b, p, _relicBar);
+    });
+
     // ---- 玩家面板：名字/血条在模型上方 ----
     _playerLabel = Label::createWithSystemFont("", Theme::font(), 24);
     _playerLabel->setColor(Theme::text());
@@ -199,6 +234,9 @@ void BattleScene::buildHud()
     // 状态图标条（力量/敏捷/易伤/虚弱/中毒）
     _playerStatus = StatusBar::create();
     _playerStatus->setPosition(origin.x + 180, origin.y + 448);
+    _playerStatus->setHoverHandler([this](const std::string& t, const std::string& b, const Vec2& p) {
+        showTooltip(t, b, p, _playerStatus);
+    });
     this->addChild(_playerStatus, 5);
 
     // ---- 玩家模型（暂时用白色占位图，之后换成贴图）----
@@ -483,6 +521,12 @@ void BattleScene::buildEnemyUi()
         this->addChild(ui.shield, 6);
 
         ui.status = StatusBar::create();
+        {
+            StatusBar* bar = ui.status;
+            bar->setHoverHandler([this, bar](const std::string& t, const std::string& b, const Vec2& p) {
+                showTooltip(t, b, p, bar);
+            });
+        }
         this->addChild(ui.status, 5);
 
         // 点这个敌人 = 选中单体牌时以它为目标
@@ -490,6 +534,15 @@ void BattleScene::buildEnemyUi()
         listener->setSwallowTouches(true);
         listener->onTouchBegan = [this, i](Touch* touch, Event*) {
             if (_selected < 0 || i >= static_cast<int>(_enemiesUi.size()))
+            {
+                return false;
+            }
+            if (_enemiesUi[static_cast<std::size_t>(i)].dead)
+            {
+                return false;   // 已死亡的敌人不可选中
+            }
+            if (_battle != nullptr && i < static_cast<int>(_battle->enemies().size()) &&
+                !_battle->enemies()[static_cast<std::size_t>(i)].alive())
             {
                 return false;
             }
@@ -555,7 +608,15 @@ int BattleScene::enemyIndexAt(const Vec2& worldPoint) const
 {
     for (std::size_t i = 0; i < _enemiesUi.size(); ++i)
     {
-        if (_enemiesUi[i].view != nullptr && _enemiesUi[i].view->hitTest(worldPoint))
+        if (_enemiesUi[i].dead || _enemiesUi[i].view == nullptr)
+        {
+            continue;   // 死掉的敌人不再作为目标
+        }
+        if (_battle != nullptr && i < _battle->enemies().size() && !_battle->enemies()[i].alive())
+        {
+            continue;
+        }
+        if (_enemiesUi[i].view->hitTest(worldPoint))
         {
             return static_cast<int>(i);
         }
@@ -596,13 +657,31 @@ void BattleScene::refreshStats()
         displayName(me.id), me.hp, me.maxHp));
     _energyLabel->setString(StringUtils::format("%d / %d", me.energy, me.maxEnergy));
     _playerShield->setValue(me.block);
-    _playerStatus->setStatuses({
+
+    // 状态条：基础状态 + 能力牌（能力牌按 id 排序，保证顺序稳定）
+    std::vector<StatusEntry> playerStatuses = {
         { "力", Color3B(196, 88, 62),  me.strength },
         { "敏", Color3B(88, 168, 108), me.dexterity },
         { "易", Color3B(150, 92, 190), me.vulnerable },
         { "弱", Color3B(108, 120, 152), me.weak },
         { "毒", Color3B(110, 172, 72), me.poison },
-    });
+    };
+
+    std::vector<std::string> powerIds;
+    for (const auto& kv : me.powers)
+    {
+        if (kv.second > 0)
+        {
+            powerIds.push_back(kv.first);
+        }
+    }
+    std::sort(powerIds.begin(), powerIds.end());
+    for (const auto& id : powerIds)
+    {
+        playerStatuses.push_back(StatusBar::makePowerEntry(id, me.power(id)));
+    }
+
+    _playerStatus->setStatuses(playerStatuses);
 
     // 血条目标值：由 update() 平滑过渡过去
     _playerHpTarget = static_cast<float>(me.hp);
@@ -615,6 +694,35 @@ void BattleScene::refreshStats()
         const Enemy& e = enemies[i];
         EnemyUi& ui = _enemiesUi[i];
 
+        // 死亡：0.3 秒后整体隐藏（模型、名字、意图、血条、护盾、状态）
+        if (!e.alive())
+        {
+            if (!ui.dead)
+            {
+                ui.dead = true;
+                ui.intent->setString("");
+
+                auto hideLater = [](Node* node) {
+                    if (node == nullptr)
+                    {
+                        return;
+                    }
+                    node->stopAllActions();
+                    node->runAction(Sequence::create(
+                        DelayTime::create(0.30f),
+                        Hide::create(),
+                        nullptr));
+                };
+                hideLater(ui.view);
+                hideLater(ui.name);
+                hideLater(ui.intent);
+                hideLater(ui.hpBar);
+                hideLater(ui.shield);
+                hideLater(ui.status);
+            }
+            continue;
+        }
+
         ui.name->setString(StringUtils::format("%s  %d / %d", e.name.c_str(), e.hp, e.maxHp));
         ui.hpTarget = static_cast<float>(e.hp);
         ui.maxHp    = std::max(1, e.maxHp);
@@ -625,12 +733,6 @@ void BattleScene::refreshStats()
             { "弱", Color3B(108, 120, 152), e.weak },
             { "毒", Color3B(110, 172, 72), e.poison },
         });
-
-        if (!e.alive())
-        {
-            ui.intent->setString("");
-            continue;
-        }
 
         // 意图：数值一律用 Enemy 自己的换算（力量/虚弱），界面不重算规则
         const EnemyAction* a = _battle->enemyIntent(i);
@@ -690,13 +792,24 @@ void BattleScene::refreshStats()
             }
         }
 
-        // 胜利：停留 1.2 秒让玩家看清最后一击，然后进奖励结算界面
+        // 胜利：停留 1.2 秒让玩家看清最后一击，然后进奖励结算
+        // （金币/遗物的入账在 RewardScene 里调 completeCurrentMapNode 完成）
         if (win && !_rewardScheduled)
         {
             _rewardScheduled = true;
             this->runAction(Sequence::create(
                 DelayTime::create(1.2f),
                 CallFunc::create([]() { SceneRouter::goTo(GameState::REWARD); }),
+                nullptr));
+        }
+
+        // 失败：停留 2 秒后回主菜单
+        if (!win && !_rewardScheduled)
+        {
+            _rewardScheduled = true;
+            this->runAction(Sequence::create(
+                DelayTime::create(2.0f),
+                CallFunc::create([]() { SceneRouter::goTo(GameState::MENU); }),
                 nullptr));
         }
     }
@@ -738,7 +851,7 @@ void BattleScene::update(float dt)
     const float ew = (_enemiesUi.size() == 1) ? 180.0f : 150.0f;
     for (auto& ui : _enemiesUi)
     {
-        if (ui.hpBar == nullptr || ui.view == nullptr)
+        if (ui.hpBar == nullptr || ui.view == nullptr || ui.dead)
         {
             continue;
         }
@@ -1943,6 +2056,23 @@ void BattleScene::showTip(const std::string& text)
         nullptr));
 }
 
+void BattleScene::showTooltip(const std::string& title, const std::string& body,
+                              const Vec2& pos, const void* owner)
+{
+    if (_tooltip == nullptr)
+    {
+        return;
+    }
+
+    if (title.empty())
+    {
+        _tooltip->hideFrom(owner);
+        return;
+    }
+
+    _tooltip->show(title, body, pos, owner);
+}
+
 void BattleScene::showFloatingText(const std::string& text, const Vec2& pos, const Color3B& color)
 {
     auto label = Label::createWithSystemFont(text, Theme::font(), 28);
@@ -1990,7 +2120,8 @@ void BattleScene::onEndTurn(Ref* sender)
     _battle->clearEvents();
 
     const HandSnapshot before = captureHand();
-    const int playerHpBefore = _battle->localCharacter().hp;
+    const int playerHpBefore    = _battle->localCharacter().hp;
+    const int playerBlockBefore = _battle->localCharacter().block;
 
     _battle->endTurn();
 
@@ -2027,11 +2158,15 @@ void BattleScene::onEndTurn(Ref* sender)
 
     // 逐段播放每个敌人的伤害
     int cumulative = 0;
+    int cumulativeBlocked = 0;
     for (std::size_t i = 0; i < hits.size(); ++i)
     {
         cumulative += hits[i].amount;
+        cumulativeBlocked += hits[i].blocked;
+
         const int amount  = hits[i].amount;
         const int hpAfter = playerHpBefore - cumulative;
+        const int blockAfter = std::max(0, playerBlockBefore - cumulativeBlocked);
         const float at    = kFirstHitAt + kHitGap * static_cast<float>(i);
         const int enemyIdx = hits[i].enemyIndex;
 
@@ -2050,10 +2185,15 @@ void BattleScene::onEndTurn(Ref* sender)
 
         this->runAction(Sequence::create(
             DelayTime::create(at),
-            CallFunc::create([this, amount, hpAfter]() {
+            CallFunc::create([this, amount, hpAfter, blockAfter]() {
                 if (_playerView != nullptr)
                 {
                     _playerView->playHit();
+                }
+                // 护甲实时扣减：盾牌数字跟着每次受击往下掉，归零自动隐藏
+                if (_playerShield != nullptr)
+                {
+                    _playerShield->setValue(blockAfter);
                 }
                 if (amount > 0 && _playerView != nullptr)
                 {
@@ -2067,8 +2207,10 @@ void BattleScene::onEndTurn(Ref* sender)
     }
 
     // 敌人全部出手后再刷新一次整体数值（回合数、意图等）
+    // 注意要等"你的回合"提示出现再刷：新回合 startTurn 会清空护甲，
+    // 提前刷新会让护盾在敌人回合中途就消失，看不到逐次扣减。
     this->runAction(Sequence::create(
-        DelayTime::create(lastHitAt + 0.25f),
+        DelayTime::create(kPlayerBannerAt + 0.15f),
         CallFunc::create([this]() { refreshStats(); }),
         nullptr));
 
