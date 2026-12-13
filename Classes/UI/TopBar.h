@@ -23,6 +23,16 @@ public:
     void setDeckCount(int count);
     void setTurn(int turn);
 
+    // 直接设置中间那行文字（地图界面用来显示「第 N 层」）
+    void setCenterText(const std::string& text);
+
+    // 悬停回调：鼠标停在药水槽上时调用（药水系统未接入，先给占位说明）
+    void setHoverHandler(const std::function<void(const std::string&, const std::string&,
+                                                  const cocos2d::Vec2&)>& handler)
+    {
+        _onHover = handler;
+    }
+
 private:
     bool init(const std::function<void()>& onDeck,
               const std::function<void()>& onMenu);
@@ -44,6 +54,9 @@ private:
     cocos2d::Label* _deckLabel = nullptr;
     cocos2d::Label* _turnLabel = nullptr;
     cocos2d::Node*  _potionLayer = nullptr;
+
+    std::function<void(const std::string&, const std::string&, const cocos2d::Vec2&)> _onHover;
+    bool _hoverPotion = false;
 };
 
 #endif // SHATTERED_SPIRE_UI_TOP_BAR_H

@@ -1,10 +1,24 @@
 #include "Scenes/RewardScene.h"
 
+#include <algorithm>
+
+#include "Card/CardDatabase.h"
 #include "Core/GameManager.h"
+#include "Map/Map.h"
+#include "Relic/RelicDatabase.h"
 #include "Scenes/SceneRouter.h"
+#include "UI/CardView.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
+
+namespace
+{
+    const float kRowWidth  = 560.0f;
+    const float kRowHeight = 74.0f;
+    const float kRowGap    = 88.0f;
+    const float kRowTopY   = 470.0f;
+}
 
 Scene* RewardScene::createScene()
 {
@@ -21,72 +35,440 @@ bool RewardScene::init()
         return false;
     }
 
-    const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto size   = Director::getInstance()->getVisibleSize();
+    buildBackground();
+    collectRewards();
 
-    auto bg = LayerColor::create(Color4B(Theme::bg()), size.width, size.height);
-    bg->setPosition(origin);
-    this->addChild(bg, -1);
+    _listLayer = Node::create();
+    this->addChild(_listLayer, 5);
 
-    // ---- 标题 ----
-    auto title = Label::createWithSystemFont("战斗胜利", Theme::font(), 52);
-    title->setColor(Theme::gold());
-    title->setPosition(origin.x + 480, origin.y + 560);
-    this->addChild(title, 1);
+    rebuildList();
 
-    // ---- 本场战果（有数据就显示，没有就跳过）----
-    const auto& run = GameManager::getInstance().getRunState();
-    if (!run.players.empty())
-    {
-        const auto& me = run.local();
-        auto stat = Label::createWithSystemFont(
-            StringUtils::format("剩余血量  %d / %d", me.hp, me.maxHp),
-            Theme::font(), 22);
-        stat->setColor(Theme::text());
-        stat->setPosition(origin.x + 480, origin.y + 505);
-        this->addChild(stat, 1);
-    }
+    // 底部：下一页
+    auto nextLabel = Label::createWithSystemFont("下一页 →", Theme::font(), 26);
+    nextLabel->setColor(Theme::gold());
+    nextLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+    auto nextItem = MenuItemLabel::create(nextLabel, CC_CALLBACK_1(RewardScene::onNextPage, this));
+    auto nextMenu = Menu::create(nextItem, nullptr);
+    nextMenu->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
+                          Director::getInstance()->getVisibleOrigin().y + 74.0f);
+    this->addChild(nextMenu, 8);
 
-    buildRewardArea();
-
-    // ---- 返回按钮 ----
-    auto backLabel = Label::createWithSystemFont("返回", Theme::font(), 30);
-    backLabel->setColor(Theme::text());
-    auto backItem = MenuItemLabel::create(backLabel, CC_CALLBACK_1(RewardScene::onBack, this));
-    auto menu = Menu::create(backItem, nullptr);
-    menu->setPosition(origin.x + 480, origin.y + 90);
-    this->addChild(menu, 2);
+    _hint = Label::createWithSystemFont("点击奖励领取", Theme::font(), 16);
+    _hint->setColor(Theme::dim());
+    _hint->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
+                       Director::getInstance()->getVisibleOrigin().y + 120.0f);
+    this->addChild(_hint, 6);
 
     return true;
 }
 
-void RewardScene::buildRewardArea()
+void RewardScene::buildBackground()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
+    const auto size   = Director::getInstance()->getVisibleSize();
 
-    // 奖励面板
-    auto panel = LayerColor::create(Color4B(Theme::panel()), 700, 260);
-    panel->setPosition(origin.x + 130, origin.y + 200);
-    this->addChild(panel, 0);
+    auto black = LayerColor::create(Color4B(12, 10, 16, 255), size.width, size.height);
+    black->setPosition(origin);
+    this->addChild(black, -3);
 
-    auto panelTitle = Label::createWithSystemFont("获得奖励", Theme::font(), 24);
-    panelTitle->setColor(Theme::gold());
-    panelTitle->setPosition(origin.x + 480, origin.y + 430);
-    this->addChild(panelTitle, 1);
+    auto bg = Sprite::create("ui/battle/bg_battle.jpg");
+    if (bg != nullptr)
+    {
+        const Size s = bg->getContentSize();
+        bg->setScale(std::max(size.width / s.width, size.height / s.height));
+        bg->setPosition(origin.x + size.width * 0.5f, origin.y + size.height * 0.5f);
+        bg->setOpacity(90);
+        this->addChild(bg, -2);
+    }
 
-    // TODO(奖励系统): 这里按奖励列表生成 3 张卡牌 / 金币 / 遗物条目
-    auto placeholder = Label::createWithSystemFont(
-        "奖励系统开发中\n（卡牌 · 金币 · 遗物）", Theme::font(), 20);
-    placeholder->setColor(Theme::dim());
-    placeholder->setPosition(origin.x + 480, origin.y + 325);
-    placeholder->setAlignment(TextHAlignment::CENTER);
-    this->addChild(placeholder, 1);
+    auto title = Label::createWithSystemFont("战斗胜利", Theme::font(), 44);
+    title->setColor(Theme::gold());
+    title->enableOutline(Color4B(50, 26, 8, 255), 5);
+    title->enableShadow(Color4B(0, 0, 0, 200), Size(4, -4), 6);
+    title->setPosition(origin.x + 480.0f, origin.y + 566.0f);
+    this->addChild(title, 4);
 }
 
-void RewardScene::onBack(Ref* sender)
+void RewardScene::collectRewards()
+{
+    auto& gm = GameManager::getInstance();
+    RunState& run = gm.getRunState();
+
+    // 结算当前地图节点：金币 / 遗物在这里入账，返回的是"给了什么"，用来展示
+    const MapNodeOutcome outcome = run.completeCurrentMapNode();
+    _bossDefeated = outcome.bossDefeated;
+
+    if (outcome.goldGranted > 0)
+    {
+        Row row;
+        row.kind  = Kind::GOLD;
+        row.title = StringUtils::format("获得 %d 金币", outcome.goldGranted);
+        row.detail = "金币已入账，点击标记为已领取";
+        _rows.push_back(row);
+    }
+
+    for (const auto& reward : outcome.grantedRelics)
+    {
+        const RelicDef* def = RelicDatabase::instance().find(reward.relicId);
+        Row row;
+        row.kind   = Kind::RELIC;
+        row.title  = def != nullptr ? StringUtils::format("获得遗物：%s", def->name.c_str())
+                                    : StringUtils::format("获得遗物：%s", reward.relicId.c_str());
+        row.detail = def != nullptr ? def->description : "";
+        _rows.push_back(row);
+    }
+
+    // 卡牌奖励（三选一）：真正需要玩家操作的奖励
+    Row card;
+    card.kind   = Kind::CARD;
+    card.title  = "卡牌奖励：三选一";
+    card.detail = "点击选择一张加入牌组";
+    _rows.push_back(card);
+}
+
+void RewardScene::rebuildList()
+{
+    if (_listLayer == nullptr)
+    {
+        return;
+    }
+
+    _listLayer->removeAllChildren();
+
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    for (std::size_t i = 0; i < _rows.size(); ++i)
+    {
+        Row& row = _rows[i];
+        const float y = origin.y + kRowTopY - kRowGap * static_cast<float>(i);
+
+        auto node = Node::create();
+        node->setContentSize(Size(kRowWidth, kRowHeight));
+        node->setAnchorPoint(Vec2(0.0f, 0.0f));
+        node->setPosition(Vec2(origin.x + 480.0f - kRowWidth * 0.5f, y));
+        _listLayer->addChild(node, 1);
+        row.node = node;
+
+        auto bg = DrawNode::create();
+        const Color3B fill = row.claimed ? Color3B(26, 24, 30) : Color3B(38, 36, 46);
+        bg->drawSolidRect(Vec2(0.0f, 0.0f), Vec2(kRowWidth, kRowHeight), Color4F(fill, 0.95f));
+        bg->drawRect(Vec2(0.0f, 0.0f), Vec2(kRowWidth, kRowHeight),
+                     Color4F(row.claimed ? Color3B(70, 66, 76) : Color3B(120, 108, 78)));
+        node->addChild(bg, 0);
+
+        auto title = Label::createWithSystemFont(row.title, Theme::font(), 24);
+        title->setColor(row.claimed ? Color3B(120, 116, 110) : Theme::text());
+        title->setAnchorPoint(Vec2(0.0f, 0.5f));
+        title->setPosition(Vec2(24.0f, kRowHeight * 0.62f));
+        node->addChild(title, 1);
+
+        auto detail = Label::createWithSystemFont(row.detail, Theme::font(), 15);
+        detail->setColor(row.claimed ? Color3B(90, 86, 82) : Theme::dim());
+        detail->setAnchorPoint(Vec2(0.0f, 0.5f));
+        detail->setPosition(Vec2(24.0f, kRowHeight * 0.26f));
+        node->addChild(detail, 1);
+
+        auto state = Label::createWithSystemFont(row.claimed ? "已领取" : "领取",
+                                                 Theme::font(), 20);
+        state->setColor(row.claimed ? Color3B(110, 106, 100) : Theme::gold());
+        state->setAnchorPoint(Vec2(1.0f, 0.5f));
+        state->setPosition(Vec2(kRowWidth - 24.0f, kRowHeight * 0.5f));
+        node->addChild(state, 1);
+
+        // 点击领取
+        auto listener = EventListenerTouchOneByOne::create();
+        listener->setSwallowTouches(true);
+        listener->onTouchBegan = [this, i](Touch* touch, Event*) {
+            if (i >= _rows.size() || _rows[i].claimed)
+            {
+                return false;
+            }
+            const Vec2 local = _rows[i].node->convertToNodeSpace(touch->getLocation());
+            if (local.x < 0.0f || local.y < 0.0f || local.x > kRowWidth || local.y > kRowHeight)
+            {
+                return false;
+            }
+            onRowClicked(static_cast<int>(i));
+            return true;
+        };
+        _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, node);
+    }
+}
+
+void RewardScene::onRowClicked(int index)
+{
+    if (index < 0 || index >= static_cast<int>(_rows.size()))
+    {
+        return;
+    }
+
+    Row& row = _rows[static_cast<std::size_t>(index)];
+    if (row.claimed)
+    {
+        return;
+    }
+
+    if (row.kind == Kind::CARD)
+    {
+        openCardPicker();
+        return;
+    }
+
+    // 金币 / 遗物：已经入账，这里只标记已领取
+    row.claimed = true;
+    rebuildList();
+}
+
+void RewardScene::openCardPicker()
+{
+    if (_cardOverlay != nullptr)
+    {
+        return;
+    }
+
+    auto& gm = GameManager::getInstance();
+    RunState& run = gm.getRunState();
+    if (run.players.empty())
+    {
+        return;
+    }
+
+    const auto& pool = CardDatabase::instance().idsOfPool(run.local().characterId);
+    if (pool.empty())
+    {
+        return;
+    }
+
+    _offered.clear();
+    _selected = -1;
+
+    for (int i = 0; i < 3; ++i)
+    {
+        const int pick = gm.getRng().range(0, static_cast<int>(pool.size()) - 1);
+        _offered.push_back(CardDatabase::instance().makeInstance(pool[static_cast<std::size_t>(pick)]));
+    }
+
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    _cardOverlay = Node::create();
+    this->addChild(_cardOverlay, 20);
+
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 205), 2000, 2000);
+    mask->setPosition(-520, -680);
+    _cardOverlay->addChild(mask, 0);
+
+    auto maskListener = EventListenerTouchOneByOne::create();
+    maskListener->setSwallowTouches(true);
+    maskListener->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
+
+    auto title = Label::createWithSystemFont("选择一张卡牌加入牌组", Theme::font(), 30);
+    title->setColor(Theme::gold());
+    title->setPosition(origin.x + 480.0f, origin.y + 552.0f);
+    _cardOverlay->addChild(title, 2);
+
+    _cardLayer = Node::create();
+    _cardOverlay->addChild(_cardLayer, 2);
+    _cardViews.clear();
+
+    const float xs[3] = { 340.0f, 480.0f, 620.0f };
+    for (int i = 0; i < 3 && i < static_cast<int>(_offered.size()); ++i)
+    {
+        const CardDef* def = CardDatabase::instance().find(_offered[static_cast<std::size_t>(i)].defId);
+        if (def == nullptr)
+        {
+            continue;
+        }
+
+        CardView* view = CardView::create(_offered[static_cast<std::size_t>(i)], *def, [this, i]() {
+            selectCard(i);
+        });
+        if (view == nullptr)
+        {
+            continue;
+        }
+
+        view->setHomePosition(Vec2(origin.x + xs[i], origin.y + 360.0f), false);
+        view->setPosition(Vec2(origin.x + xs[i], origin.y + 360.0f));
+        _cardLayer->addChild(view);
+        _cardViews.push_back(view);
+    }
+
+    // 确定 / 跳过
+    _confirmLabel = Label::createWithSystemFont("确定", Theme::font(), 26);
+    _confirmLabel->setColor(Color3B(110, 106, 100));
+    _confirmItem = MenuItemLabel::create(_confirmLabel, [this](Ref*) {
+        if (_selected < 0 || _selected >= static_cast<int>(_offered.size()))
+        {
+            return;
+        }
+
+        auto& state = GameManager::getInstance().getRunState();
+        state.local().deck.push_back(_offered[static_cast<std::size_t>(_selected)]);
+
+        for (auto& row : _rows)
+        {
+            if (row.kind == Kind::CARD)
+            {
+                row.claimed = true;
+            }
+        }
+
+        closeCardPicker();
+        rebuildList();
+    });
+
+    auto skipLabel = Label::createWithSystemFont("跳过", Theme::font(), 26);
+    skipLabel->setColor(Theme::text());
+    auto skipItem = MenuItemLabel::create(skipLabel, [this](Ref*) { closeCardPicker(); });
+
+    auto menu = Menu::create(_confirmItem, skipItem, nullptr);
+    menu->setPosition(Vec2::ZERO);
+    _confirmItem->setPosition(origin.x + 410.0f, origin.y + 180.0f);
+    skipItem->setPosition(origin.x + 550.0f, origin.y + 180.0f);
+    _cardOverlay->addChild(menu, 3);
+
+    refreshConfirmButton();
+}
+
+void RewardScene::closeCardPicker()
+{
+    if (_cardOverlay != nullptr)
+    {
+        _cardOverlay->removeFromParent();
+        _cardOverlay = nullptr;
+    }
+    _cardLayer = nullptr;
+    _cardViews.clear();
+    _selected = -1;
+    _confirmLabel = nullptr;
+    _confirmItem = nullptr;
+}
+
+void RewardScene::selectCard(int index)
+{
+    if (index < 0 || index >= static_cast<int>(_cardViews.size()))
+    {
+        return;
+    }
+
+    _selected = index;
+    for (std::size_t i = 0; i < _cardViews.size(); ++i)
+    {
+        _cardViews[i]->setSelected(static_cast<int>(i) == index);
+    }
+    refreshConfirmButton();
+}
+
+void RewardScene::refreshConfirmButton()
+{
+    if (_confirmLabel == nullptr || _confirmItem == nullptr)
+    {
+        return;
+    }
+
+    const bool ready = (_selected >= 0);
+    _confirmLabel->setColor(ready ? Theme::gold() : Color3B(110, 106, 100));
+    _confirmItem->setEnabled(ready);
+}
+
+void RewardScene::onNextPage(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
 
-    // TODO(地图): 地图界面做好后，这里改成回到地图，继续下一层
-    SceneRouter::goTo(GameState::MENU);
+    bool hasUnclaimed = false;
+    for (const auto& row : _rows)
+    {
+        if (!row.claimed)
+        {
+            hasUnclaimed = true;
+            break;
+        }
+    }
+
+    if (hasUnclaimed)
+    {
+        showUnclaimedDialog();
+        return;
+    }
+
+    goNext();
+}
+
+void RewardScene::showUnclaimedDialog()
+{
+    if (_dialog != nullptr)
+    {
+        return;
+    }
+
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    std::string list;
+    for (const auto& row : _rows)
+    {
+        if (!row.claimed)
+        {
+            list += "· " + row.title + "\n";
+        }
+    }
+
+    _dialog = Node::create();
+    this->addChild(_dialog, 30);
+
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 190), 2000, 2000);
+    mask->setPosition(-520, -680);
+    _dialog->addChild(mask, 0);
+
+    auto maskListener = EventListenerTouchOneByOne::create();
+    maskListener->setSwallowTouches(true);
+    maskListener->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
+
+    auto panel = LayerColor::create(Color4B(Theme::panel()), 460, 260);
+    panel->setPosition(origin.x + 250.0f, origin.y + 190.0f);
+    _dialog->addChild(panel, 1);
+
+    auto title = Label::createWithSystemFont("还有奖励未领取", Theme::font(), 24);
+    title->setColor(Theme::gold());
+    title->setPosition(origin.x + 480.0f, origin.y + 412.0f);
+    _dialog->addChild(title, 2);
+
+    auto body = Label::createWithSystemFont(list, Theme::font(), 18);
+    body->setColor(Theme::text());
+    body->setAnchorPoint(Vec2(0.0f, 1.0f));
+    body->setPosition(origin.x + 280.0f, origin.y + 380.0f);
+    body->setWidth(400.0f);
+    _dialog->addChild(body, 2);
+
+    auto continueLabel = Label::createWithSystemFont("继续（跳过）", Theme::font(), 22);
+    continueLabel->setColor(Theme::text());
+    auto continueItem = MenuItemLabel::create(continueLabel, [this](Ref*) {
+        closeUnclaimedDialog();
+        goNext();
+    });
+
+    auto cancelLabel = Label::createWithSystemFont("取消", Theme::font(), 22);
+    cancelLabel->setColor(Theme::dim());
+    auto cancelItem = MenuItemLabel::create(cancelLabel, [this](Ref*) { closeUnclaimedDialog(); });
+
+    auto menu = Menu::create(continueItem, cancelItem, nullptr);
+    menu->setPosition(Vec2::ZERO);
+    continueItem->setPosition(origin.x + 390.0f, origin.y + 240.0f);
+    cancelItem->setPosition(origin.x + 570.0f, origin.y + 240.0f);
+    _dialog->addChild(menu, 2);
+}
+
+void RewardScene::closeUnclaimedDialog()
+{
+    if (_dialog != nullptr)
+    {
+        _dialog->removeFromParent();
+        _dialog = nullptr;
+    }
+}
+
+void RewardScene::goNext()
+{
+    SceneRouter::goTo(_bossDefeated ? GameState::MENU : GameState::MAP);
 }

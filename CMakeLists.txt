@@ -125,6 +125,7 @@ list(APPEND GAME_HEADER
      Classes/Relic/RelicSystem.h
      Classes/Scenes/BattleScene.h
      Classes/Scenes/CharacterSelectScene.h
+     Classes/Scenes/MapScene.h
      Classes/Scenes/LanLobbyScene.h
      Classes/Scenes/MainMenuScene.h
      Classes/Scenes/RewardScene.h
@@ -136,6 +137,7 @@ list(APPEND GAME_HEADER
      Classes/UI/StatusBar.h
      Classes/UI/TopBar.h
      Classes/UI/RelicBar.h
+     Classes/UI/Tooltip.h
      Classes/UI/DisplaySettings.h
      Classes/UI/Theme.h
      )
@@ -161,6 +163,7 @@ list(APPEND GAME_SOURCE
      Classes/Relic/RelicSystem.cpp
      Classes/Scenes/BattleScene.cpp
      Classes/Scenes/CharacterSelectScene.cpp
+     Classes/Scenes/MapScene.cpp
      Classes/Scenes/LanLobbyScene.cpp
      Classes/Scenes/MainMenuScene.cpp
      Classes/Scenes/RewardScene.cpp
@@ -172,6 +175,7 @@ list(APPEND GAME_SOURCE
      Classes/UI/StatusBar.cpp
      Classes/UI/TopBar.cpp
      Classes/UI/RelicBar.cpp
+     Classes/UI/Tooltip.cpp
      Classes/UI/DisplaySettings.cpp
      )
 

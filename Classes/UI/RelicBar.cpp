@@ -33,8 +33,67 @@ bool RelicBar::init()
     _iconLayer = Node::create();
     addChild(_iconLayer);
 
+    // 悬停：显示遗物名称和效果
+    auto mouse = EventListenerMouse::create();
+    mouse->onMouseMove = [this](EventMouse* event) {
+        if (!isVisible() || !_onHover)
+        {
+            return;
+        }
+
+        const Vec2 p(event->getCursorX(), event->getCursorY());
+        const int index = iconIndexAt(p);
+        if (index == _hoverIndex)
+        {
+            return;
+        }
+        _hoverIndex = index;
+
+        if (index < 0 || index >= static_cast<int>(_relics.size()))
+        {
+            _onHover("", "", p);
+            return;
+        }
+
+        const RelicInstance& relic = _relics[static_cast<std::size_t>(index)];
+        const RelicDef* def = RelicDatabase::instance().find(relic.defId);
+        if (def != nullptr)
+        {
+            _onHover(def->name, def->description, p);
+        }
+        else
+        {
+            _onHover(relic.defId, "（没有找到遗物定义）", p);
+        }
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
+
     setVisible(false);
     return true;
+}
+
+int RelicBar::iconIndexAt(const Vec2& worldPoint) const
+{
+    if (_relics.empty())
+    {
+        return -1;
+    }
+
+    const Vec2 local = convertToNodeSpace(worldPoint);
+    if (local.y < -4.0f || local.y > kIconSize + 4.0f)
+    {
+        return -1;
+    }
+
+    for (std::size_t i = 0; i < _relics.size(); ++i)
+    {
+        const float left = kIconGap * static_cast<float>(i);
+        if (local.x >= left - 3.0f && local.x <= left + kIconSize + 3.0f)
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
 }
 
 void RelicBar::setRelics(const std::vector<RelicInstance>& relics)

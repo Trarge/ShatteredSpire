@@ -1,1 +1,43 @@
-﻿//  地图
+#ifndef SHATTERED_SPIRE_MAP_SCENE_H
+#define SHATTERED_SPIRE_MAP_SCENE_H
+
+#include "cocos2d.h"
+#include <string>
+
+class TopBar;
+
+/**
+ * @brief 冒险地图界面。
+ *
+ * 只负责"画地图 + 把点击转成命令"：
+ *   * 节点位置由 MapNode.row / col 决定（第 0 行在最下面）
+ *   * 可点击节点来自 DungeonMap::availableNextNodeIds()
+ *   * 点击后调 RunState::enterMapNode()，按返回的 nextState 跳转
+ *
+ * 地图生成、路线规则、奖励结算全部在 Map 模块里，这里不复制任何规则。
+ */
+class MapScene : public cocos2d::Layer
+{
+public:
+    static cocos2d::Scene* createScene();
+
+    virtual bool init() override;
+
+    CREATE_FUNC(MapScene);
+
+private:
+    void buildBackground();
+    void buildTopBar();
+    void refreshMap();
+    void enterNode(int nodeId);
+    void showToast(const std::string& text);
+
+    cocos2d::Vec2 nodePosition(int row, int col) const;
+
+    TopBar* _topBar = nullptr;
+    cocos2d::Node* _mapLayer = nullptr;
+    cocos2d::Label* _toast = nullptr;
+    cocos2d::Label* _hint = nullptr;
+};
+
+#endif // SHATTERED_SPIRE_MAP_SCENE_H

@@ -1,1 +1,361 @@
-﻿
+#include "Scenes/MapScene.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "Core/GameManager.h"
+#include "Map/Map.h"
+#include "Scenes/SceneRouter.h"
+#include "UI/Theme.h"
+#include "UI/TopBar.h"
+
+USING_NS_CC;
+
+namespace
+{
+    const float kNodeRadius = 20.0f;   // 节点半径
+    const float kRowGap     = 54.0f;   // 行间距
+    const float kColGap     = 118.0f;  // 列间距
+    const float kBottomY    = 132.0f;  // 第 0 行的 y
+
+    struct NodeStyle
+    {
+        Color3B color;
+        const char* text;
+    };
+
+    NodeStyle styleOf(MapNodeType type)
+    {
+        switch (type)
+        {
+        case MapNodeType::MONSTER:  return { Color3B(150, 70, 58),  "战" };
+        case MapNodeType::ELITE:    return { Color3B(176, 104, 52), "精" };
+        case MapNodeType::REST:     return { Color3B(74, 132, 100), "休" };
+        case MapNodeType::TREASURE: return { Color3B(188, 156, 76), "宝" };
+        case MapNodeType::BOSS:     return { Color3B(128, 78, 168), "王" };
+        case MapNodeType::SHOP:     return { Color3B(74, 124, 172), "店" };
+        case MapNodeType::EVENT:
+        default:                    return { Color3B(110, 104, 96), "事" };
+        }
+    }
+}
+
+Scene* MapScene::createScene()
+{
+    auto scene = Scene::create();
+    auto layer = MapScene::create();
+    scene->addChild(layer);
+    return scene;
+}
+
+bool MapScene::init()
+{
+    if (!Layer::init())
+    {
+        return false;
+    }
+
+    buildBackground();
+    buildTopBar();
+
+    _mapLayer = Node::create();
+    _mapLayer->setContentSize(Size(960.0f, 640.0f));
+    _mapLayer->setAnchorPoint(Vec2::ZERO);
+    this->addChild(_mapLayer, 5);
+
+    // 提示与飘字
+    _hint = Label::createWithSystemFont("点击金色节点前进", Theme::font(), 16);
+    _hint->setColor(Theme::dim());
+    _hint->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
+                       Director::getInstance()->getVisibleOrigin().y + 44.0f);
+    this->addChild(_hint, 6);
+
+    _toast = Label::createWithSystemFont("", Theme::font(), 22);
+    _toast->setColor(Theme::gold());
+    _toast->enableOutline(Color4B(0, 0, 0, 200), 3);
+    _toast->setOpacity(0);
+    _toast->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
+                        Director::getInstance()->getVisibleOrigin().y + 96.0f);
+    this->addChild(_toast, 7);
+
+    // 点节点：只吞命中节点的点击，其他交给上层（顶部栏按钮）
+    auto listener = EventListenerTouchOneByOne::create();
+    listener->setSwallowTouches(false);
+    listener->onTouchBegan = [this](Touch* touch, Event*) {
+        auto& run = GameManager::getInstance().getRunState();
+        const auto available = run.map.availableNextNodeIds();
+
+        for (int id : available)
+        {
+            const MapNode* node = run.map.graph().findNode(id);
+            if (node == nullptr)
+            {
+                continue;
+            }
+            if (nodePosition(node->row, node->col).distance(touch->getLocation()) <= kNodeRadius + 10.0f)
+            {
+                enterNode(id);
+                return true;
+            }
+        }
+        return false;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, _mapLayer);
+
+    refreshMap();
+    return true;
+}
+
+void MapScene::buildBackground()
+{
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+    const auto size   = Director::getInstance()->getVisibleSize();
+
+    // 背景：先黑，再叠战斗背景图（压暗，突出节点）
+    auto black = LayerColor::create(Color4B(14, 12, 18, 255), size.width, size.height);
+    black->setPosition(origin);
+    this->addChild(black, -3);
+
+    auto bg = Sprite::create("ui/battle/bg_battle.jpg");
+    if (bg != nullptr)
+    {
+        const Size s = bg->getContentSize();
+        bg->setScale(std::max(size.width / s.width, size.height / s.height));
+        bg->setPosition(origin.x + size.width * 0.5f, origin.y + size.height * 0.5f);
+        bg->setOpacity(120);
+        this->addChild(bg, -2);
+    }
+}
+
+void MapScene::buildTopBar()
+{
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+    auto& run = GameManager::getInstance().getRunState();
+
+    _topBar = TopBar::create(
+        [this]() {
+            const auto& state = GameManager::getInstance().getRunState().local();
+            showToast(StringUtils::format("牌组共 %d 张（战斗中可查看）",
+                                          static_cast<int>(state.deck.size())));
+        },
+        [this]() { SceneRouter::goTo(GameState::MENU); });
+    _topBar->setPosition(origin.x, origin.y + 592.0f);
+    this->addChild(_topBar, 12);
+
+    if (run.players.empty())
+    {
+        return;
+    }
+
+    const auto& me = run.local();
+    _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
+    _topBar->setGold(me.money);
+    _topBar->setPotions(0);
+    _topBar->setDeckCount(static_cast<int>(me.deck.size()));
+    _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
+}
+
+Vec2 MapScene::nodePosition(int row, int col) const
+{
+    const auto& run = GameManager::getInstance().getRunState();
+    const auto& graph = run.map.graph();
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    const int cols = std::max(1, graph.totalCols);
+    const float x = origin.x + 480.0f + (static_cast<float>(col) - (cols - 1) * 0.5f) * kColGap;
+    const float y = origin.y + kBottomY + static_cast<float>(row) * kRowGap;
+    return Vec2(x, y);
+}
+
+void MapScene::refreshMap()
+{
+    if (_mapLayer == nullptr)
+    {
+        return;
+    }
+
+    _mapLayer->removeAllChildren();
+
+    auto& run = GameManager::getInstance().getRunState();
+    const auto& graph = run.map.graph();
+
+    if (graph.nodes.empty())
+    {
+        auto empty = Label::createWithSystemFont("本局没有地图数据", Theme::font(), 20);
+        empty->setColor(Theme::text());
+        empty->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
+                           Director::getInstance()->getVisibleOrigin().y + 320.0f);
+        _mapLayer->addChild(empty);
+        return;
+    }
+
+    const auto available = run.map.availableNextNodeIds();
+    const auto& progress = run.map.progress();
+    const int currentId = progress.currentNodeId;
+
+    // ---- 连线 ----
+    auto lines = DrawNode::create();
+    _mapLayer->addChild(lines, 0);
+
+    for (const auto& node : graph.nodes)
+    {
+        const Vec2 from = nodePosition(node.row, node.col);
+        const bool fromCurrent = (node.id == currentId);
+
+        for (int nextId : node.nextIds)
+        {
+            const MapNode* child = graph.findNode(nextId);
+            if (child == nullptr)
+            {
+                continue;
+            }
+            const Vec2 to = nodePosition(child->row, child->col);
+            const Color4F color = fromCurrent
+                ? Color4F(Color3B(226, 196, 120), 0.85f)
+                : Color4F(Color3B(120, 112, 104), 0.30f);
+            lines->drawSegment(from, to, fromCurrent ? 3.0f : 2.0f, color);
+        }
+    }
+
+    // ---- 节点 ----
+    for (const auto& node : graph.nodes)
+    {
+        const Vec2 pos = nodePosition(node.row, node.col);
+        const bool visited  = run.map.isVisited(node.id);
+        const bool isCurrent = (node.id == currentId);
+        const bool canGo = std::find(available.begin(), available.end(), node.id) != available.end();
+
+        const NodeStyle style = styleOf(node.type);
+
+        auto dot = DrawNode::create();
+        dot->setPosition(pos);
+
+        const float fillAlpha = visited && !isCurrent ? 0.28f : 0.95f;
+        dot->drawSolidCircle(Vec2::ZERO, kNodeRadius, 0.0f, 28,
+                             Color4F(style.color, fillAlpha));
+
+        Color4F ring;
+        if (canGo)
+        {
+            ring = Color4F(Color3B(240, 202, 126), 1.0f);
+        }
+        else if (isCurrent)
+        {
+            ring = Color4F(Color3B(255, 255, 255), 0.95f);
+        }
+        else
+        {
+            ring = Color4F(Color3B(96, 90, 84), 0.75f);
+        }
+
+        // drawCircle 不支持线宽，用几圈同心圆模拟粗描边
+        const int ringCount = canGo ? 3 : 2;
+        for (int k = 0; k < ringCount; ++k)
+        {
+            dot->drawCircle(Vec2::ZERO, kNodeRadius - static_cast<float>(k), 0.0f, 28, false, ring);
+        }
+
+        _mapLayer->addChild(dot, 1);
+
+        auto text = Label::createWithSystemFont(style.text, Theme::font(), 18);
+        text->setColor(visited && !isCurrent ? Color3B(160, 156, 150) : Color3B(255, 252, 244));
+        text->setPosition(pos);
+        _mapLayer->addChild(text, 2);
+
+        // 可点节点：金色光环呼吸
+        if (canGo)
+        {
+            auto glow = DrawNode::create();
+            glow->setPosition(pos);
+            for (int k = 0; k < 2; ++k)
+            {
+                glow->drawCircle(Vec2::ZERO, kNodeRadius + 5.0f + static_cast<float>(k), 0.0f, 28,
+                                 false, Color4F(Color3B(240, 202, 126), 0.55f));
+            }
+            glow->runAction(RepeatForever::create(Sequence::create(
+                ScaleTo::create(0.8f, 1.12f),
+                ScaleTo::create(0.8f, 1.0f),
+                nullptr)));
+            _mapLayer->addChild(glow, 0);
+        }
+    }
+
+    // 已通关：提示
+    if (progress.bossDefeated && _hint != nullptr)
+    {
+        _hint->setString("已通关！点右上角「菜单」返回");
+    }
+}
+
+void MapScene::enterNode(int nodeId)
+{
+    auto& run = GameManager::getInstance().getRunState();
+    const MapNodeOutcome outcome = run.enterMapNode(nodeId);
+
+    if (!outcome.accepted)
+    {
+        showToast("这个节点现在走不了");
+        return;
+    }
+
+    if (outcome.nextState == GameState::BATTLE)
+    {
+        SceneRouter::goTo(GameState::BATTLE);
+        return;
+    }
+
+    // 休息 / 宝箱：即时结算，留在原地
+    std::string message;
+    if (outcome.nodeType == MapNodeType::REST)
+    {
+        int healed = 0;
+        for (int value : outcome.healedPerPlayer)
+        {
+            healed += value;
+        }
+        message = healed > 0
+            ? StringUtils::format("休息：回复 %d 点生命", healed)
+            : "休息：生命已满";
+    }
+    else if (outcome.nodeType == MapNodeType::TREASURE)
+    {
+        message = outcome.grantedRelics.empty() ? "宝箱：空无一物" : "宝箱：获得遗物";
+    }
+    else if (outcome.nodeType == MapNodeType::SHOP)
+    {
+        message = "商店：尚未开放";
+    }
+    else
+    {
+        message = "继续前进";
+    }
+
+    showToast(message);
+
+    // 顶部数值可能变了（回血 / 金币）
+    if (_topBar != nullptr)
+    {
+        const auto& me = run.local();
+        _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
+        _topBar->setGold(me.money);
+        _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
+    }
+
+    refreshMap();
+}
+
+void MapScene::showToast(const std::string& text)
+{
+    if (_toast == nullptr)
+    {
+        return;
+    }
+
+    _toast->stopAllActions();
+    _toast->setString(text);
+    _toast->setOpacity(255);
+    _toast->runAction(Sequence::create(
+        DelayTime::create(1.6f),
+        FadeOut::create(0.5f),
+        nullptr));
+}

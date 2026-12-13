@@ -2,16 +2,21 @@
 #define SHATTERED_SPIRE_REWARD_SCENE_H
 
 #include "cocos2d.h"
+#include <string>
+#include <vector>
+
+#include "Card/CardInstance.h"
+
+class CardView;
 
 /**
  * @brief 战斗胜利后的奖励结算界面。
  *
- * 当前是骨架版：
- *   * 上方是奖励区（卡牌 / 金币 / 遗物），暂时只放占位说明；
- *   * 下方是「返回」按钮。
- *
- * 等奖励系统（RewardSystem）做好后，只需要在 buildRewardArea() 里
- * 按奖励列表生成卡片和金币条目，其余流程不用改。
+ * 流程：
+ *   1. 进界面时调 RunState::completeCurrentMapNode() 拿本场奖励（金币/遗物已入账）
+ *   2. 奖励逐条列出，点一下领取（金币/遗物只是标记"已领取"，卡牌会进牌组）
+ *   3. 卡牌奖励点开是"三选一"：选中一张 -> 确定加入牌组；跳过则回到列表可再次进入
+ *   4. 底部「下一页」：有未领取的会弹框确认，确认后跳过剩余奖励继续
  */
 class RewardScene : public cocos2d::Layer
 {
@@ -23,8 +28,55 @@ public:
     CREATE_FUNC(RewardScene);
 
 private:
-    void buildRewardArea();   // 奖励区（目前是占位）
-    void onBack(cocos2d::Ref* sender);
+    enum class Kind
+    {
+        GOLD,
+        RELIC,
+        CARD,
+        POTION
+    };
+
+    struct Row
+    {
+        Kind kind = Kind::GOLD;
+        std::string title;
+        std::string detail;
+        bool claimed = false;
+        cocos2d::Node* node = nullptr;
+    };
+
+    void buildBackground();
+    void collectRewards();
+    void rebuildList();
+
+    void onRowClicked(int index);
+
+    void openCardPicker();
+    void closeCardPicker();
+    void selectCard(int index);
+    void refreshConfirmButton();
+
+    void onNextPage(cocos2d::Ref* sender);
+    void showUnclaimedDialog();
+    void closeUnclaimedDialog();
+    void goNext();
+
+    std::vector<Row> _rows;
+    cocos2d::Node* _listLayer = nullptr;
+    cocos2d::Label* _hint = nullptr;
+    bool _bossDefeated = false;
+
+    // 三选一浮层
+    cocos2d::Node* _cardOverlay = nullptr;
+    cocos2d::Node* _cardLayer = nullptr;
+    std::vector<CardView*> _cardViews;
+    std::vector<CardInstance> _offered;
+    int _selected = -1;
+    cocos2d::Label* _confirmLabel = nullptr;
+    cocos2d::MenuItemLabel* _confirmItem = nullptr;
+
+    // 未领取提示
+    cocos2d::Node* _dialog = nullptr;
 };
 
 #endif // SHATTERED_SPIRE_REWARD_SCENE_H

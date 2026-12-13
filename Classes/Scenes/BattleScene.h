@@ -16,6 +16,7 @@ class BlockBadge;
 class StatusBar;
 class TopBar;
 class RelicBar;
+class Tooltip;
 
 /**
  * @brief 战斗界面（第一版骨架）。
@@ -72,6 +73,7 @@ private:
         float hpShown  = 0.0f;
         float hpTarget = 0.0f;
         int   maxHp    = 1;
+        bool  dead     = false;   // 死亡淡出只播一次
     };
 
     void setupBattle();     // 建一局 + 建战斗 + 加敌人 + start()
@@ -104,6 +106,8 @@ private:
     void showTip(const std::string& text);
     void showFloatingText(const std::string& text, const cocos2d::Vec2& pos,
                           const cocos2d::Color3B& color);   // 向上飘并淡出的文字
+    void showTooltip(const std::string& title, const std::string& body,
+                     const cocos2d::Vec2& pos, const void* owner);   // 悬停说明（空标题 = 隐藏）
     void animateAddedCards(const std::vector<CardInstance>& cards,
                            const cocos2d::Vec2& target, float delay);  // 打出后生成的牌
     void showTurnBanner(const std::string& text, float delay, float hold = 0.35f);  // 屏幕中央的回合提示
@@ -134,6 +138,7 @@ private:
 
     TopBar* _topBar = nullptr;
     RelicBar* _relicBar = nullptr;   // 左上角：当前拥有的遗物
+    Tooltip* _tooltip = nullptr;     // 悬停说明
 
     PileView* _drawPile    = nullptr;
     PileView* _discardPile = nullptr;
