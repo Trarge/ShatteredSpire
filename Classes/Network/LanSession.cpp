@@ -28,8 +28,7 @@ std::uint32_t parseUint32(
 {
     try
     {
-        return static_cast<std::uint32_t>(
-            std::stoul(text));
+        return static_cast<std::uint32_t>(std::stoul(text));
     }
     catch (...)
     {
@@ -41,8 +40,7 @@ std::uint8_t parsePlayerId(const std::string& text)
 {
     const int value = parseInt(text, -1);
 
-    if (value < 0
-        || value >= static_cast<int>(kMaxPlayers))
+    if (value < 0 || value >= static_cast<int>(kMaxPlayers))
     {
         return kInvalidPlayerId;
     }
@@ -59,10 +57,7 @@ LanSession::~LanSession()
     disconnect();
 }
 
-bool LanSession::connect(
-    const std::string& serverUrl,
-    const std::string& playerName,
-    std::string& error)
+bool LanSession::connect(const std::string& serverUrl,const std::string& playerName,std::string& error)
 {
     disconnect();
 
@@ -90,7 +85,7 @@ bool LanSession::connect(
             onTransportError(message);
         });
 
-    if (!_transport->connect(serverUrl, error))
+    if (!_transport->connect(serverUrl, error))      //主要用于排查连接流程是否启动
     {
         _transport.reset();
         _state = SessionState::CLOSED;
@@ -115,6 +110,11 @@ void LanSession::disconnect()
     }
 
     _state = SessionState::CLOSED;
+    _room = RoomSnapshot();
+    _localPlayerId = kInvalidPlayerId;
+    _startConfig = BattleStartConfig();
+    _hasStartConfig = false;
+    _events.clear();
 }
 
 bool LanSession::createRoom(std::string& error)
@@ -473,9 +473,7 @@ void LanSession::handleReject(const NetworkMessage& message)
         detail);
 }
 
-bool LanSession::sendMessage(
-    const NetworkMessage& message,
-    std::string& error)
+bool LanSession::sendMessage(const NetworkMessage& message,std::string& error)
 {
     error.clear();
 

@@ -20,10 +20,7 @@ public:
     LanSession(const LanSession&) = delete;
     LanSession& operator=(const LanSession&) = delete;
 
-    bool connect(
-        const std::string& serverUrl,
-        const std::string& playerName,
-        std::string& error);
+    bool connect(const std::string& serverUrl,const std::string& playerName,std::string& error);
 
     void disconnect();
 

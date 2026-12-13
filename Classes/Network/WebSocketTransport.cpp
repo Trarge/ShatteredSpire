@@ -144,8 +144,7 @@ void WebSocketTransport::onMessage(
     });
 }
 
-void WebSocketTransport::onClose(
-    cocos2d::network::WebSocket* socket)
+void WebSocketTransport::onClose(cocos2d::network::WebSocket* socket)
 {
     (void)socket;
 

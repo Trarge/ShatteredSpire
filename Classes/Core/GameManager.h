@@ -9,6 +9,7 @@
 #include "Character/CharacterDatabase.h"
 #include "Core/CharacterSelect.h"
 #include "Relic/RelicDatabase.h"
+#include "Network/LanSession.h"
 
 #include <cstdint>
 #include <vector>
@@ -27,6 +28,7 @@ private:
     RunState runState;
     Rng rng;
     CharacterSelect _characterSelect;   // 角色选择状态（UI 只读/写入，不自己做规则）
+    network::LanSession _lanSession;
 
     // 初始化进入菜单
     GameManager() : currentState(GameState::MENU) {}
@@ -153,6 +155,16 @@ public:
     // 洗牌、奖励、敌人意图都从这里取随机数。
     Rng& getRng() {
         return rng;
+    }
+
+    network::LanSession& lanSession()
+    {
+        return _lanSession;
+    }
+
+    const network::LanSession& lanSession() const
+    {
+        return _lanSession;
     }
 };
 

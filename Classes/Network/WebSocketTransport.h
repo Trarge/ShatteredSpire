@@ -7,8 +7,7 @@
 
 namespace network {
 
-class WebSocketTransport final
-    : public cocos2d::network::WebSocket::Delegate
+class WebSocketTransport final : public cocos2d::network::WebSocket::Delegate
 {
 public:
     using OpenHandler = std::function<void()>;
