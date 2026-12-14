@@ -142,6 +142,7 @@ public:
     void returnToMenu() {
         runState = RunState();
         currentState = GameState::MENU;
+        _lanSession.disconnect();
     }
 
     RunState& getRunState() {

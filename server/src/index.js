@@ -19,15 +19,16 @@ const roomManager = new RoomManager();
 // WebSocket连接 -> { name, room }
 const contexts = new Map();
 
-function sendJson(socket, type, fields = []) {
+function sendObject(socket, message) {
     if (socket.readyState !== WebSocket.OPEN) {
         return;
     }
 
-    socket.send(JSON.stringify({
-        type,
-        fields
-    }));
+    socket.send(JSON.stringify(message));
+}
+
+function sendJson(socket, type, fields = []) {
+    sendObject(socket, {type,fields});
 }
 
 function sendReject(socket, code, detail) {
@@ -260,33 +261,111 @@ function handleGameMessage(socket, message) {
     }
 
     // 在消息最前面附加发送者playerId。
-    const fields = [
-        String(sender.playerId),
-        ...message.fields.map(value => String(value))
-    ];
+   
+    if (
+    typeof message.payload !== "object" ||
+    message.payload === null ||
+    Array.isArray(message.payload)
+)   {
+    sendReject(
+        socket,
+        "INVALID_GAME_MESSAGE",
+        "GAME_MESSAGE requires an object payload"
+    );
+    return;
+    }
+
+    const forwarded = {
+    type: "GAME_MESSAGE",
+    senderPlayerId: sender.playerId,
+    payload: message.payload
+    };
 
     if (socket === room.hostSocket) {
-        // 房主发给其他所有客户端。
-        for (const memberSocket of room.players.keys()) {
-            if (memberSocket !== socket) {
-                sendJson(
-                    memberSocket,
-                    "GAME_MESSAGE",
-                    fields
-                );
-            }
+    for (const memberSocket of room.players.keys()) {
+        if (memberSocket !== socket) {
+            sendObject(memberSocket, forwarded);
         }
-    } else if (
-        room.hostSocket &&
-        room.hostSocket.readyState === WebSocket.OPEN
-    ) {
-        // 普通客户端只发给房主。
-        sendJson(
-            room.hostSocket,
-            "GAME_MESSAGE",
-            fields
-        );
     }
+    }
+    else if (
+    room.hostSocket &&
+    room.hostSocket.readyState === WebSocket.OPEN
+    ) {
+        sendObject(room.hostSocket, forwarded);
+    }
+}
+
+function handleGameMessageTo(socket, message) {
+    const context = requireRoomContext(socket);
+
+    if (!context) {
+        return;
+    }
+
+    const room = context.room;
+
+    if (!room.started) {
+        sendReject(
+            socket,
+            "GAME_NOT_STARTED",
+            "Start the game first"
+        );
+        return;
+    }
+
+    if (socket !== room.hostSocket) {
+        sendReject(
+            socket,
+            "NOT_HOST",
+            "Only the host can send targeted game messages"
+        );
+        return;
+    }
+
+    if (
+        typeof message.payload !== "object" ||
+        message.payload === null ||
+        Array.isArray(message.payload)
+    ) {
+        sendReject(
+            socket,
+            "INVALID_GAME_MESSAGE",
+            "GAME_MESSAGE_TO requires an object payload"
+        );
+        return;
+    }
+
+    const targetPlayerId = Number(message.targetPlayerId);
+
+    if (!Number.isInteger(targetPlayerId) || targetPlayerId < 0) {
+        sendReject(
+            socket,
+            "INVALID_TARGET_PLAYER",
+            "targetPlayerId is invalid"
+        );
+        return;
+    }
+
+    const targetSocket = room.socketForPlayerId(targetPlayerId);
+
+    if (!targetSocket) {
+        sendReject(
+            socket,
+            "TARGET_NOT_IN_ROOM",
+            "Target player is not in the room"
+        );
+        return;
+    }
+
+    const sender = room.playerFor(socket);
+
+    sendObject(targetSocket, {
+        type: "GAME_MESSAGE_TO",
+        targetPlayerId,
+        senderPlayerId: sender ? sender.playerId : 0,
+        payload: message.payload
+    });
 }
 
 function removeSocketFromRoom(socket) {
@@ -392,6 +471,10 @@ function handleMessage(socket, data, isBinary) {    //主要message处理函数
 
         case "GAME_MESSAGE":
             handleGameMessage(socket, message);
+            break;
+
+        case "GAME_MESSAGE_TO":
+            handleGameMessageTo(socket, message);
             break;
 
         case "LEAVE":

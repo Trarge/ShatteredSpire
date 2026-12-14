@@ -48,7 +48,7 @@
       "CARD_PLAYED": "哪名玩家打出了哪张牌",
       "DAMAGE": "实际造成的伤害；可使用target表示PLAYER或ENEMY",
       "BLOCK": "实际获得的格挡",
-      "DRAW": "抽牌数量；不广播抽到的具体卡牌",
+      "DRAW": "抽牌数量；随后通过公开players[].hand同步手牌",
       "GAIN_ENERGY": "获得的能量",
       "APPLY_STATUS": "施加的状态类型和层数",
       "HEAL": "实际恢复的生命",
@@ -56,8 +56,8 @@
       "TURN_CHANGED": "行动玩家或阶段变化",
       "GAME_ENDED": "战斗结果"
     },
-    "私有手牌通过": "GAME_MESSAGE_TO",
-    "私有消息规则": "房主发送，Node校验发送者为房主，并只转发给targetPlayerId"
+    "定向消息": "GAME_MESSAGE_TO",
+    "定向消息规则": "房主可发送给targetPlayerId；Node只转发给目标玩家"
   },
   "示例流程": [
     {
@@ -302,24 +302,17 @@
       }
     },
     {
-      "步骤": 12,
-      "名称": "房主发送私有手牌",
+      "步骤": "11-1",
+      "名称": "房主发送通用定向消息",
       "方向": "房主 → 服务器 → 指定玩家",
-      "说明": "GAME_MESSAGE_TO必须由房主发送，Node只转发给targetPlayerId。",
+      "说明": "手牌当前对所有人公开；GAME_MESSAGE_TO保留用于其他定向响应。",
       "消息": {
         "type": "GAME_MESSAGE_TO",
         "targetPlayerId": 1,
         "senderPlayerId": 0,
         "payload": {
-          "action": "HAND_STATE",
-          "sequence": 18,
-          "hand": [
-            { "cardId": "strike", "upgraded": false },
-            { "cardId": "defend", "upgraded": true }
-          ],
-          "drawCount": 7,
-          "discardCount": 3,
-          "exhaustCount": 1
+          "action": "PLAYER_NOTICE",
+          "message": "targeted response"
         }
       }
     },
@@ -327,7 +320,7 @@
       "步骤": 13,
       "名称": "DRAW和GAIN_ENERGY示例",
       "方向": "房主 → 服务器 → 房间",
-      "说明": "以肾上腺素为例，events中分别记录抽牌和获得能量；具体抽到的牌只通过私有HAND_STATE发送。",
+      "说明": "以肾上腺素为例，events中分别记录抽牌和获得能量；具体手牌通过公开snapshot.players[].hand同步。",
       "消息": {
         "type": "GAME_MESSAGE",
         "senderPlayerId": 0,
