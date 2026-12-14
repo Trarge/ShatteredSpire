@@ -22,6 +22,7 @@ public:
 
 private:
     void onStartGame(cocos2d::Ref* sender);
+    void onLanGame(cocos2d::Ref* sender);
     void onQuit(cocos2d::Ref* sender);
     void onKeyPressed(cocos2d::EventKeyboard::KeyCode keyCode, cocos2d::Event* event);
 

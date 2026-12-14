@@ -124,6 +124,16 @@ class Room {
         return this.players.get(socket) || null;
     }
 
+    socketForPlayerId(playerId) {
+        for (const [socket, player] of this.players) {
+            if (player.playerId === playerId) {
+                return socket;
+            }
+        }
+
+        return null;
+    }
+
     toRoomStateMessage() {
         const fields = [
             this.code,

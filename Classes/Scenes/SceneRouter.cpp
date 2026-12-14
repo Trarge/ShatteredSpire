@@ -1,5 +1,5 @@
 #include "Scenes/SceneRouter.h"
-
+#include "Scenes/LanLobbyScene.h"
 #include "Core/GameManager.h"
 #include "Scenes/MainMenuScene.h"
 #include "Scenes/CharacterSelectScene.h"
@@ -15,6 +15,9 @@ Scene* SceneRouter::create(GameState state)
     {
     case GameState::CHARACTER:
         return CharacterSelectScene::createScene();
+
+    case GameState::LAN_LOBBY:
+        return LanLobbyScene::createScene();
 
     case GameState::MAP:
         return MapScene::createScene();

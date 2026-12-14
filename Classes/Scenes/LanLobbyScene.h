@@ -24,3 +24,55 @@
 //   场景只通过LanSession操作网络，
 //   不直接使用WebSocket或修改战斗权威状态。
 // ============================================================================
+#include "cocos2d.h"
+#include "Network/NetworkTypes.h"
+
+namespace cocos2d {
+    namespace ui {
+        class EditBox;
+    }
+}
+
+namespace network {
+    class LanSession;
+}
+
+class LanLobbyScene final : public cocos2d::Layer
+{
+public:
+    static cocos2d::Scene* createScene();
+
+    bool init() override;
+    void update(float dt) override;
+    void onExit() override;
+
+    CREATE_FUNC(LanLobbyScene);
+
+private:
+    void buildUi();
+    void onConnect(cocos2d::Ref* sender);
+    void onCreateRoom(cocos2d::Ref* sender);
+    void onJoinRoom(cocos2d::Ref* sender);
+    void onBack(cocos2d::Ref* sender);
+
+    void processNetworkEvents();
+    void refreshUi();
+    void refreshRoomInfo();
+    void showStatus(const std::string& text, bool error = false);
+
+    network::LanSession* _lanSession = nullptr;
+
+    cocos2d::MenuItemLabel* _connectItem = nullptr;
+    cocos2d::MenuItemLabel* _createItem = nullptr;
+    cocos2d::MenuItemLabel* _joinItem = nullptr;
+
+    cocos2d::ui::EditBox* _serverInput = nullptr;
+    cocos2d::ui::EditBox* _nameInput = nullptr;
+    cocos2d::ui::EditBox* _roomCodeInput = nullptr;
+
+    cocos2d::Label* _statusLabel = nullptr;
+    cocos2d::Label* _roomInfoLabel = nullptr;
+
+    network::SessionState _lastSessionState =
+        network::SessionState::IDLE;
+};

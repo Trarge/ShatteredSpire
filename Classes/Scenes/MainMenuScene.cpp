@@ -61,6 +61,14 @@ bool MainMenuScene::init()
     startLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
     auto startItem = MenuItemLabel::create(startLabel, CC_CALLBACK_1(MainMenuScene::onStartGame, this));
 
+    auto lanLabel = Label::createWithSystemFont("联机游戏", Theme::font(), 34);
+
+    lanLabel->setColor(Theme::text());
+    lanLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+    lanLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
+
+    auto lanItem = MenuItemLabel::create(lanLabel, CC_CALLBACK_1(MainMenuScene::onLanGame, this));
+
     auto settingsLabel = Label::createWithSystemFont("设置", Theme::font(), 28);
     settingsLabel->setColor(Color3B(216, 210, 200));
     settingsLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
@@ -73,7 +81,7 @@ bool MainMenuScene::init()
     quitLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
     auto quitItem = MenuItemLabel::create(quitLabel, CC_CALLBACK_1(MainMenuScene::onQuit, this));
 
-    auto menu = Menu::create(startItem, settingsItem, quitItem, nullptr);
+    auto menu = Menu::create(startItem, lanItem, settingsItem, quitItem, nullptr);
     menu->alignItemsVerticallyWithPadding(26);
     menu->setPosition(center.x, center.y - 70);
     this->addChild(menu, 1);
@@ -194,6 +202,12 @@ void MainMenuScene::onStartGame(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
     SceneRouter::goTo(GameState::CHARACTER);
+}
+
+void MainMenuScene::onLanGame(Ref* sender)
+{
+    CC_UNUSED_PARAM(sender);
+    SceneRouter::goTo(GameState::LAN_LOBBY);
 }
 
 void MainMenuScene::onQuit(Ref* sender)

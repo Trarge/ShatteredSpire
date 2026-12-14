@@ -1155,7 +1155,10 @@ DAMAGE 5
 
 全体攻击每个敌人可以生成一个独立`DAMAGE`事件，便于UI分别播放动画。
 
-### 10.10 私有手牌消息
+### 10.10 `GAME_MESSAGE_TO`通用定向消息
+
+当前所有玩家手牌公开，手牌通过公开`snapshot.players[].hand`同步。
+`GAME_MESSAGE_TO`仍保留，用于房主向指定玩家发送其他定向响应。
 
 ```json
 {
@@ -1163,21 +1166,8 @@ DAMAGE 5
   "targetPlayerId": 1,
   "senderPlayerId": 0,
   "payload": {
-    "action": "HAND_STATE",
-    "sequence": 20,
-    "hand": [
-      {
-        "cardId": "strike",
-        "upgraded": false
-      },
-      {
-        "cardId": "defend",
-        "upgraded": true
-      }
-    ],
-    "drawCount": 7,
-    "discardCount": 3,
-    "exhaustCount": 1
+    "action": "PLAYER_NOTICE",
+    "message": "targeted response"
   }
 }
 ```
@@ -1187,7 +1177,7 @@ Node必须验证：
 - 发送者是不是房主
 - 目标玩家是否在同一房间
 
-然后只发给`targetPlayerId`对应的玩家。
+然后只发送给`targetPlayerId`对应的玩家。
 
 ### 10.11 客户端处理规则
 
