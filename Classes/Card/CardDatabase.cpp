@@ -287,3 +287,8 @@ CardInstance CardDatabase::makeInstance(const CardId& defId, bool upgraded){
     inst.uid        = ++_nextUid;   // 同一张牌复制n份，有n个不同的uid
     return inst;
 }
+
+void CardDatabase::syncNextUidAbove(std::uint32_t maxUsedUid)
+{
+    if (maxUsedUid > _nextUid) _nextUid = maxUsedUid;
+}

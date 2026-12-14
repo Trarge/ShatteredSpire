@@ -1,0 +1,290 @@
+﻿#include "Core/RunSave.h"
+
+#include "Card/CardDatabase.h"
+#include "Character/CharacterDatabase.h"
+#include "Core/RunState.h"
+#include "Relic/RelicDatabase.h"
+#include "json/document.h"
+#include "json/error/en.h"
+#include "json/prettywriter.h"
+#include "json/stringbuffer.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <exception>
+#include <map>
+#include <unordered_set>
+#include <utility>
+
+namespace RunSave {
+namespace {
+
+using rapidjson::Value;
+using Writer = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
+
+void writeId(Writer& writer, const std::string& id)
+{
+    writer.String(id.data(), static_cast<rapidjson::SizeType>(id.size()));
+}
+
+void writePlayer(Writer& writer, const PlayerRunState& player)
+{
+    writer.StartObject();
+    writer.Key("uid");         writer.Uint(player.uid);
+    writer.Key("characterId"); writeId(writer, player.characterId);
+    writer.Key("maxHp");       writer.Int(player.maxHp);
+    writer.Key("hp");          writer.Int(player.hp);
+    writer.Key("money");       writer.Int(player.money);
+
+    writer.Key("deck");
+    writer.StartArray();
+    for (const auto& card : player.deck) {
+        writer.StartObject();
+        writer.Key("defId");    writeId(writer, card.defId);
+        writer.Key("upgraded"); writer.Bool(card.upgraded);
+        writer.Key("uid");      writer.Uint(card.uid);
+        writer.EndObject();
+    }
+    writer.EndArray();
+
+    writer.Key("relics");
+    writer.StartArray();
+    for (const auto& relic : player.relics) {
+        writer.StartObject();
+        writer.Key("defId");   writeId(writer, relic.defId);
+        writer.Key("counter"); writer.Int(relic.counter);
+        writer.Key("used");    writer.Bool(relic.used);
+        writer.EndObject();
+    }
+    writer.EndArray();
+    writer.EndObject();
+}
+
+bool fail(std::string* error, const std::string& reason)
+{
+    if (error) *error = reason;
+    return false;
+}
+
+// 缺少字段或上层不是对象时返回 JSON null，让类型检查安全地失败。
+const Value& field(const Value& object, const char* key)
+{
+    static const Value missing;
+    if (!object.IsObject()) return missing;
+    const auto it = object.FindMember(key);
+    return it == object.MemberEnd() ? missing : it->value;
+}
+
+bool readUint(const Value& value, std::uint32_t& out)
+{
+    if (!value.IsUint()) return false;
+    out = value.GetUint();
+    return true;
+}
+
+bool readInt(const Value& value, int& out)
+{
+    if (!value.IsInt()) return false;
+    out = value.GetInt();
+    return true;
+}
+
+bool readBool(const Value& value, bool& out)
+{
+    if (!value.IsBool()) return false;
+    out = value.GetBool();
+    return true;
+}
+
+bool readId(const Value& value, std::string& out)
+{
+    if (!value.IsString() || value.GetStringLength() == 0) return false;
+    out.assign(value.GetString(), value.GetStringLength());
+    return true;
+}
+
+bool readMap(const Value& map, RunState& parsed, std::string* error)
+{
+    int totalRows, totalCols, currentNodeId;
+    bool hasMap, currentNodeResolved, bossDefeated;
+    if (!readBool(field(map, "hasMap"), hasMap) ||
+        !readInt(field(map, "totalRows"), totalRows) ||
+        !readInt(field(map, "totalCols"), totalCols))
+        return fail(error, "map 缺少有效的 hasMap、totalRows 或 totalCols");
+    if (!readInt(field(map, "currentNodeId"), currentNodeId) ||
+        !readBool(field(map, "currentNodeResolved"), currentNodeResolved) ||
+        !readBool(field(map, "bossDefeated"), bossDefeated))
+        return fail(error, "map 的当前位置或结算标志无效");
+
+    const auto& visited = field(map, "visitedNodeIds");
+    if (!visited.IsArray()) return fail(error, "map.visitedNodeIds 必须是数组");
+    std::vector<int> visitedNodeIds;
+    for (const auto& id : visited.GetArray()) {
+        if (!id.IsInt()) return fail(error, "map.visitedNodeIds 中的房间编号必须是整数");
+        visitedNodeIds.push_back(id.GetInt());
+    }
+
+    if (!hasMap) {
+        if (currentNodeId != -1 || !currentNodeResolved || bossDefeated || !visitedNodeIds.empty())
+            return fail(error, "没有地图时不能带有探索进度");
+        return true;
+    }
+
+    // V1 固定铺三条路径，先用原种子重建地图，再逐条校验走过的边。
+    try {
+        parsed.map.generate(parsed.seed, MapConfig{totalRows, totalCols, 3});
+    } catch (const std::exception&) {
+        return fail(error, "map 的尺寸过大，无法重建地图");
+    }
+    const auto& graph = parsed.map.graph();
+    if (graph.totalRows != totalRows || graph.totalCols != totalCols)
+        return fail(error, "map 的行列数与重建后的地图不一致");
+    if (!parsed.map.restoreProgress(currentNodeId, currentNodeResolved, bossDefeated, visitedNodeIds))
+        return fail(error, "map 的访问路径、当前位置或通关标志不合法");
+    return true;
+}
+
+bool readPlayers(const Value& players, RunState& parsed, std::string* error)
+{
+    if (!players.IsArray()) return fail(error, "players 必须是数组");
+    const auto& characters = CharacterDatabase::instance();
+    const auto& cards = CardDatabase::instance();
+    std::unordered_set<std::uint32_t> playerUids;
+    std::unordered_set<RelicId> teamRelics;
+
+    for (const auto& item : players.GetArray()) {
+        PlayerRunState player;
+        const std::string path = "players[" + std::to_string(parsed.players.size()) + "]";
+        if (!readUint(field(item, "uid"), player.uid) || player.uid == 0 || !playerUids.insert(player.uid).second)
+            return fail(error, path + ".uid 必须是非零且唯一的无符号整数");
+        if (!readId(field(item, "characterId"), player.characterId) ||
+            (characters.isLoaded() && !characters.find(player.characterId)))
+            return fail(error, path + ".characterId 为空或角色不存在");
+        if (!readInt(field(item, "maxHp"), player.maxHp) || player.maxHp < 1 ||
+            !readInt(field(item, "hp"), player.hp) || player.hp < 0 || player.hp > player.maxHp)
+            return fail(error, path + " 的 hp 或 maxHp 无效");
+        if (!readInt(field(item, "money"), player.money) || player.money < 0)
+            return fail(error, path + ".money 必须是非负整数");
+
+        const auto& deck = field(item, "deck");
+        if (!deck.IsArray()) return fail(error, path + ".deck 必须是数组");
+        for (const auto& entry : deck.GetArray()) {
+            CardInstance card;
+            if (!readId(field(entry, "defId"), card.defId) || (cards.isLoaded() && !cards.find(card.defId)))
+                return fail(error, path + ".deck 中的 defId 为空或卡牌不存在");
+            if (!readBool(field(entry, "upgraded"), card.upgraded) || !readUint(field(entry, "uid"), card.uid))
+                return fail(error, path + ".deck 中的 upgraded 或 uid 无效");
+            card.constModifier = 0; // 本回合的临时减费不跨存档保留。
+            player.deck.push_back(std::move(card));
+        }
+
+        const auto& relics = field(item, "relics");
+        if (!relics.IsArray()) return fail(error, path + ".relics 必须是数组");
+        std::unordered_set<RelicId> owned;
+        for (const auto& entry : relics.GetArray()) {
+            RelicInstance relic;
+            if (!readId(field(entry, "defId"), relic.defId) || !owned.insert(relic.defId).second)
+                return fail(error, path + ".relics 中的 defId 为空或重复");
+            if (!readInt(field(entry, "counter"), relic.counter) || relic.counter < 0 ||
+                !readBool(field(entry, "used"), relic.used))
+                return fail(error, path + ".relics 中的 counter 或 used 无效");
+            const auto* def = findRelicDef(relic.defId);
+            if (def && def->rarity != RelicRarity::STARTER && !teamRelics.insert(relic.defId).second)
+                return fail(error, path + " 与队友重复持有非初始遗物 " + relic.defId);
+            player.relics.push_back(std::move(relic));
+        }
+        parsed.players.push_back(std::move(player));
+    }
+    return true;
+}
+
+} // namespace
+
+std::string serialize(const RunState& run)
+{
+    rapidjson::StringBuffer buffer;
+    Writer writer(buffer);
+    writer.StartObject();
+    writer.Key("version"); writer.Int(kFormatVersion);
+    writer.Key("seed");    writer.Uint(run.seed);
+    writer.Key("floor");   writer.Int(run.floor);
+
+    const auto& graph = run.map.graph();
+    const auto& progress = run.map.progress();
+    writer.Key("map");
+    writer.StartObject();
+    writer.Key("hasMap");              writer.Bool(!run.map.empty());
+    writer.Key("totalRows");           writer.Int(graph.totalRows);
+    writer.Key("totalCols");           writer.Int(graph.totalCols);
+    writer.Key("currentNodeId");       writer.Int(progress.currentNodeId);
+    writer.Key("currentNodeResolved"); writer.Bool(progress.currentNodeResolved);
+    writer.Key("bossDefeated");        writer.Bool(progress.bossDefeated);
+    writer.Key("visitedNodeIds");
+    writer.StartArray();
+    for (int id : progress.visitedNodeIds) writer.Int(id);
+    writer.EndArray();
+    writer.EndObject();
+
+    // cardBonus 是无序表，按卡牌 uid 排序让相同存档的文本一致。
+    const std::map<std::uint32_t, int> sortedBonus(run.cardBonus.begin(), run.cardBonus.end());
+    writer.Key("cardBonus");
+    writer.StartArray();
+    for (const auto& bonus : sortedBonus) {
+        writer.StartObject();
+        writer.Key("uid");   writer.Uint(bonus.first);
+        writer.Key("bonus"); writer.Int(bonus.second);
+        writer.EndObject();
+    }
+    writer.EndArray();
+
+    writer.Key("players");
+    writer.StartArray();
+    for (const auto& player : run.players) writePlayer(writer, player);
+    writer.EndArray();
+    writer.EndObject();
+    return std::string(buffer.GetString(), buffer.GetSize());
+}
+
+bool deserialize(const std::string& jsonText, RunState& outRun, std::string* outError)
+{
+    if (jsonText.find('\0') != std::string::npos) return fail(outError, "JSON 含有非法的空字符");
+    rapidjson::Document doc;
+    doc.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag>(jsonText.c_str());
+    if (doc.HasParseError())
+        return fail(outError, "JSON 解析失败，偏移 " + std::to_string(doc.GetErrorOffset()) +
+                    "：" + rapidjson::GetParseError_En(doc.GetParseError()));
+
+    RunState parsed;
+    int version;
+    if (!doc.IsObject()) return fail(outError, "存档根节点必须是对象");
+    if (!readInt(field(doc, "version"), version) || version != kFormatVersion)
+        return fail(outError, "存档 version 缺失或不受支持");
+    if (!readUint(field(doc, "seed"), parsed.seed)) return fail(outError, "seed 必须是 32 位无符号整数");
+    if (!readInt(field(doc, "floor"), parsed.floor) || parsed.floor < 0)
+        return fail(outError, "floor 必须是非负整数");
+
+    const auto& bonuses = field(doc, "cardBonus");
+    if (!bonuses.IsArray()) return fail(outError, "cardBonus 必须是数组");
+    for (const auto& entry : bonuses.GetArray()) {
+        std::uint32_t uid;
+        int bonus;
+        if (!readUint(field(entry, "uid"), uid) || !readInt(field(entry, "bonus"), bonus))
+            return fail(outError, "cardBonus 中的 uid 或 bonus 无效");
+        parsed.cardBonus[uid] = bonus;
+    }
+    if (!readPlayers(field(doc, "players"), parsed, outError)) return false;
+    if (!readMap(field(doc, "map"), parsed, outError)) return false;
+
+    // 检查全部通过后，才更新全局发牌编号和调用方的整局数据。
+    std::uint32_t maxCardUid = 0;
+    for (const auto& player : parsed.players) {
+        for (const auto& card : player.deck) maxCardUid = std::max(maxCardUid, card.uid);
+    }
+    for (const auto& bonus : parsed.cardBonus) maxCardUid = std::max(maxCardUid, bonus.first);
+    CardDatabase::instance().syncNextUidAbove(maxCardUid);
+    outRun = std::move(parsed);
+    if (outError) outError->clear();
+    return true;
+}
+
+} // namespace RunSave

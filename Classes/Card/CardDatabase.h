@@ -24,6 +24,9 @@ public:
     const CardDef* find(const CardId& defId) const;     // 查到card的指针
     CardInstance makeInstance(const CardId& defId, bool upgraded = false);
 
+    // 读档后让新卡从已用的最大编号之后开始分配。
+    void syncNextUidAbove(std::uint32_t maxUsedUid);
+
     // 某个卡池的全部 id（奖励抽卡从这里取；不存在则返回空表）
     const std::vector<CardId>& idsOfPool(const std::string& pool) const;
 
