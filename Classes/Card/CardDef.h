@@ -5,6 +5,7 @@
 #ifndef CARDDEF
 #define CARDDEF
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -40,7 +41,24 @@ enum class EffectType   { DAMAGE, BLOCK, DRAW, GAIN_ENERGY, APPLY_STATUS, HEAL, 
                            GROW,          // 永久成长：每打出一次，本牌数值永久 +value
                            LOCK };        // 本回合限制：attribute = NO_DRAW/NO_PLAY/NO_ATTACK
 
-// 状态：力量(+伤害)、敏捷(+格挡)、易伤(受伤×1.5)、虚弱(伤害×0.75)、中毒(未接入)
+// 卡牌关键字：位标志，可组合（def.hasKeyword(CardKeyword::EXHAUST)）
+// 对应 JSON 字段：exhaust / ethereal / unplayable / xCost
+enum class CardKeyword : std::uint32_t {
+    NONE       = 0,
+    EXHAUST    = 1u << 0,   // 消耗：打出后进消耗堆
+    ETHEREAL   = 1u << 1,   // 虚无：回合结束仍留在手里则消耗
+    UNPLAYABLE = 1u << 2,   // 不可打出（诅咒/状态牌）
+    XCOST      = 1u << 3,   // X 费：打出时消耗全部能量
+};
+
+inline std::uint32_t operator|(CardKeyword a, CardKeyword b) {
+    return static_cast<std::uint32_t>(a) | static_cast<std::uint32_t>(b);
+}
+inline std::uint32_t operator|(std::uint32_t a, CardKeyword b) {
+    return a | static_cast<std::uint32_t>(b);
+}
+
+// 状态：力量(+伤害)、敏捷(+格挡)、易伤(受伤×1.5)、虚弱(伤害×0.75)、中毒(回合开始扣血)
 enum class StatusType   { STRENGTH, DEXTERITY, VULNERABLE, WEAK, POISON };
 
 // 一个效果；各字段的用途见 EffectType 注释
@@ -81,15 +99,18 @@ struct CardDef{
     int cost;                   // 费用；-1 表示 X 费牌（配合 xCost）
     int costUpgraded;           // 升级后费用，-1 = 不变
 
-    bool exhaust;               // 打出后进消耗堆
-    bool ethereal;              // 虚无（目前只记录，未接入结算）
     bool canUpgrade;            // 是否可升级
 
-    // 不可打出（诅咒/状态牌）：playCard 直接失败，不扣费；效果通过"回合结束仍在手牌"结算
-    bool unplayable = false;
+    // 关键字位掩码：EXHAUST / ETHEREAL / UNPLAYABLE / XCOST 的组合
+    std::uint32_t keywords = 0;
 
-    // X 费牌：打出时消耗全部能量，X = 消耗量。建议 cost 写 -1（卡面显示 -1）
-    bool xCost = false;
+    bool hasKeyword(CardKeyword k) const {
+        return (keywords & static_cast<std::uint32_t>(k)) != 0;
+    }
+    void setKeyword(CardKeyword k, bool on = true) {
+        if (on) keywords |=  static_cast<std::uint32_t>(k);
+        else    keywords &= ~static_cast<std::uint32_t>(k);
+    }
 
     // 效果列表，按顺序结算；DELIVER 永远最后处理
     std::vector<CardEffect> effects;

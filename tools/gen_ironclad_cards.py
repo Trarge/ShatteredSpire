@@ -31,7 +31,7 @@ def E(t, v=0, vu=-1, times=1, target=None, status=None, duration=0,
 
 def card(uid, name, typ, rarity, target, cost, desc, effects,
          cost_up=-1, exhaust=False, ethereal=False, can_up=True, note=None,
-         x_cost=False):
+         x_cost=False, unplayable=False):
     d = {
         "uid": uid,
         "name": name,
@@ -41,13 +41,17 @@ def card(uid, name, typ, rarity, target, cost, desc, effects,
         "target": target,
         "cost": cost,
         "costUpgraded": cost_up,
-        "exhaust": exhaust,
-        "ethereal": ethereal,
         "canUpgrade": can_up,
-        "effects": effects,
     }
-    if x_cost:
-        d["xCost"] = True
+    # 关键字统一放数组里（不再用 boolean 字段）
+    keywords = []
+    if exhaust:     keywords.append("EXHAUST")
+    if ethereal:    keywords.append("ETHEREAL")
+    if unplayable:  keywords.append("UNPLAYABLE")
+    if x_cost:      keywords.append("XCOST")
+    if keywords:
+        d["keywords"] = keywords
+    d["effects"] = effects
     if note:
         d["note"] = note
     return d
@@ -309,14 +313,14 @@ CARDS += [
 # ---------------- 新机制回填 ----------------
 # 持续型能力 / 消耗手牌 / 生成卡牌 / X 费 / 翻倍
 
-# 状态牌（由 ADD_CARD 生成；引擎暂无「不可打出」标记）
+# 状态牌（由 ADD_CARD 生成；unplayable = 不可打出）
 CARDS += [
     card("ic_wound", "伤口", "STATUS", "BASIC", "NONE", 0, "（状态牌，无法打出）",
-         [E("BLOCK", 0)], note="引擎暂无「不可打出」标记，打出无效果"),
+         [E("BLOCK", 0)], unplayable=True),
     card("ic_dazed", "眩晕", "STATUS", "BASIC", "NONE", 0, "（状态牌，无法打出）",
-         [E("BLOCK", 0)], note="引擎暂无「不可打出」标记，打出无效果"),
+         [E("BLOCK", 0)], unplayable=True),
     card("ic_burn", "燃烧", "STATUS", "BASIC", "NONE", 0, "（状态牌，无法打出）",
-         [E("BLOCK", 0)], note="引擎暂无「不可打出」标记，打出无效果"),
+         [E("BLOCK", 0)], unplayable=True),
 ]
 
 

@@ -62,6 +62,16 @@ namespace{
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
 
+    bool toKeyword(const std::string& s, CardKeyword& out) {
+        static const std::unordered_map<std::string, CardKeyword> t = {
+            {"EXHAUST",    CardKeyword::EXHAUST},
+            {"ETHEREAL",   CardKeyword::ETHEREAL},
+            {"UNPLAYABLE", CardKeyword::UNPLAYABLE},
+            {"XCOST",      CardKeyword::XCOST},
+        };
+        auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
+    }
+
     // ---- 带默认值的字段读取（缺失就用默认，类型不对也算缺失）----
     std::string getStr(const rapidjson::Value& v, const char* k, const std::string& def = "") {
         if (!v.IsObject() || !v.HasMember(k) || !v[k].IsString()) return def;
@@ -107,11 +117,21 @@ namespace{
         d.description = getStr(j, "description");
         d.cost        = getInt(j, "cost", 1);
         d.costUpgraded= getInt(j, "costUpgraded", -1);
-        d.exhaust     = getBool(j, "exhaust", false);
-        d.ethereal    = getBool(j, "ethereal", false);
         d.canUpgrade  = getBool(j, "canUpgrade", true);
-        d.xCost       = getBool(j, "xCost", false);
-        d.unplayable  = getBool(j, "unplayable", false);
+
+        // 关键字："keywords": ["EXHAUST", "ETHEREAL", "UNPLAYABLE", "XCOST"]
+        d.keywords = 0;
+        if (j.HasMember("keywords")) {
+            if (!j["keywords"].IsArray()) { err = "keywords 不是数组"; return false; }
+            for (const auto& jk : j["keywords"].GetArray()) {
+                CardKeyword kw;
+                if (!jk.IsString() || !toKeyword(jk.GetString(), kw)) {
+                    err = std::string("未知 keyword：") + (jk.IsString() ? jk.GetString() : "?");
+                    return false;
+                }
+                d.setKeyword(kw);
+            }
+        }
         d.pool        = getStr(j, "pool", "");      // 空 = 用文件名当卡池
 
         if (!toCardType(getStr(j, "type", ""), d.type))     { err = "未知 type"; return false; }

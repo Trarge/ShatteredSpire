@@ -886,12 +886,12 @@ void BattleScene::update(float dt)
         if (_selected < static_cast<int>(hand.size()))
         {
             const CardDef* def = CardDatabase::instance().find(hand[static_cast<std::size_t>(_selected)].defId);
-            if (def != nullptr && (def->target == TargetType::SINGLE_ENEMY || def->unplayable))
+            if (def != nullptr && (def->target == TargetType::SINGLE_ENEMY || def->hasKeyword(CardKeyword::UNPLAYABLE)))
             {
                 const Rect box = _cards[_selected]->getBoundingBox();
                 from = Vec2(box.getMidX(), box.getMaxY() - 12.0f);
                 showArrow = true;
-                selectedUnplayable = def->unplayable;
+                selectedUnplayable = def->hasKeyword(CardKeyword::UNPLAYABLE);
             }
         }
     }
@@ -911,7 +911,7 @@ void BattleScene::update(float dt)
             if (_selected < static_cast<int>(hand.size()))
             {
                 const CardDef* def = CardDatabase::instance().find(hand[static_cast<std::size_t>(_selected)].defId);
-                if (def != nullptr && def->target == TargetType::SINGLE_ENEMY && !def->unplayable)
+                if (def != nullptr && def->target == TargetType::SINGLE_ENEMY && !def->hasKeyword(CardKeyword::UNPLAYABLE))
                 {
                     previewDmg = _battle->previewDamage(static_cast<std::size_t>(_selected),
                                                         static_cast<std::size_t>(hoveredEnemy));
@@ -1824,7 +1824,7 @@ void BattleScene::onCardClicked(int handIndex)
     {
         showTip("点击敌人以打出「" + def->name + "」");
     }
-    else if (def->unplayable)
+    else if (def->hasKeyword(CardKeyword::UNPLAYABLE))
     {
         showTip("「" + def->name + "」无法打出");
     }
@@ -1854,7 +1854,7 @@ void BattleScene::onBattleAreaClicked()
     }
 
     // 无法打出的牌：点战斗区也只会给反馈
-    if (def->unplayable)
+    if (def->hasKeyword(CardKeyword::UNPLAYABLE))
     {
         playUnplayableFeedback();
         return;
@@ -1898,7 +1898,7 @@ void BattleScene::playSelected(int targetIndex)
         if (_selected < static_cast<int>(hand.size()))
         {
             const CardDef* def = CardDatabase::instance().find(hand[static_cast<std::size_t>(_selected)].defId);
-            if (def != nullptr && def->unplayable)
+            if (def != nullptr && def->hasKeyword(CardKeyword::UNPLAYABLE))
             {
                 playUnplayableFeedback();
                 return;

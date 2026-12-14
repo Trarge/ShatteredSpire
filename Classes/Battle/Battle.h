@@ -29,13 +29,23 @@ struct BattleResult{
  */
 struct BattleEvent
 {
-    enum class Type { ENEMY_HIT, PLAYER_HIT, RELIC_TRIGGERED };
+    enum class Type {
+        ENEMY_HIT,       // 敌人受伤（enemyIndex / amount / blocked）
+        PLAYER_HIT,      // 玩家被敌人攻击（playerIndex / enemyIndex / amount / blocked）
+        PLAYER_HP_LOSS,  // 玩家直接失去生命：中毒、自伤、诅咒（不经过格挡）
+        BLOCK_GAINED,    // 获得格挡（playerIndex / amount）
+        HEALED,          // 回复生命（playerIndex / amount）
+        STATUS_APPLIED,  // 上状态（playerIndex 或 enemyIndex / statusName / amount）
+        CARDS_DRAWN,     // 抽牌（playerIndex / amount）
+        RELIC_TRIGGERED
+    };
 
     Type type = Type::PLAYER_HIT;
     int  enemyIndex = -1;    // 相关敌人下标
     int  playerIndex = -1;   // 相关玩家下标
-    int  amount = 0;         // 实际掉血量（0 表示被格挡）
+    int  amount = 0;         // 数值（掉血量/格挡量/治疗量/状态层数/抽牌数）
     int  blocked = 0;        // 本次被护甲吸收的伤害（UI 用来实时扣护甲）
+    std::string statusName;  // STATUS_APPLIED 的状态名：STRENGTH/WEAK/VULNERABLE/...
     std::string relicId;
 };
 
@@ -155,6 +165,9 @@ private:
 
     void resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex);
     void applyHandCurses(PlayerSlot& slot);              // 回合结束时手上的诅咒结算
+    void applyPlayerPoison(PlayerSlot& slot);            // 回合开始：中毒扣血（无视格挡）后层数 -1
+    void applyEnemyPoison(Enemy& enemy);                 // 敌人回合开始：中毒扣血后层数 -1
+    int  playerIndexOf(const PlayerSlot& slot) const;     // PlayerSlot -> 玩家下标（找不到 -1）
     std::size_t pickTargetEnemy();                       // 随机一个活着的敌人
 
     void damageEnemy(Enemy& enemy, int base);

@@ -18,7 +18,7 @@ struct Enemy
     int strength   = 0;
     int vulnerable = 0;   // 受到的伤害 ×1.5（按回合递减）
     int weak       = 0;   // 造成的伤害 ×0.75（按回合递减）
-    int poison     = 0;   // 暂未接入
+    int poison     = 0;   // 中毒：回合开始扣血，然后层数 -1
 
     // 敌人打玩家时用的伤害（基础 + 力量，虚弱打折）
     int outgoingDamage(int base) const

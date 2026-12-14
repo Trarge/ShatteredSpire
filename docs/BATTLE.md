@@ -17,14 +17,15 @@
 ## 2. 回合流程
 
 ```
-玩家 A 出牌 → endTurn()
+玩家 A 出牌 → endTurn()   （下一回合 beginPlayerTurn：先结算中毒）
    ├─ 手上诅咒结算（applyHandCurses）
    ├─ 手牌进弃牌堆
+   ├─ 虚无牌进消耗堆（触发耗牌能力）→ 剩余手牌进弃牌堆
    ├─ 状态递减 / 临时力量敏捷倒计时（Character::endTurn）
    ├─ 能力触发：金属化、自燃（PowerHooks::onTurnEnd）
    ├─ 若还有其他玩家：下一位 startTurn → 能力触发 → 抽牌
    └─ 全员结束：敌人阶段
-        每个敌人：startTurn（清自己的护甲）→ 执行当前意图 → 状态递减
+        所有敌人：startTurn（清护甲）→ 统一结算中毒 → 各自执行意图 → 状态递减
         判定全灭 → 新回合：turn+1、第一位玩家 startTurn → 能力触发 → 抽牌
 ```
 
@@ -33,6 +34,13 @@
 - 玩家护甲在**自己回合开始时**清除（`Character::startTurn`，壁垒除外）
 - 敌人护甲在**自己回合开始时**清除（`Enemy::startTurn`）
 - 因此护甲能撑过对方的整个回合
+
+**失去生命（`Battle::loseHp`）**
+
+- 唯一入口：中毒、自伤、诅咒、献祭类效果都走这里
+- **无视格挡**，直接扣 HP
+- 会触发 `Rules/PowerHooks::onLoseHp`（破裂等），并立刻 `syncRunState()` 写回整局数据
+- 中毒结算：**行动前**扣 `poison` 点，然后层数 -1（玩家在回合开始、抽牌前；所有敌人在任何一个敌人行动前统一结算）
 
 **能量**：每个玩家回合开始回满 `maxEnergy`
 **抽牌**：每回合 5 张（手牌上限 10）
@@ -45,7 +53,7 @@
 | `BLOCK` | value | 获得护甲（吃敏捷） |
 | `DRAW` | value | 抽牌（受手牌上限） |
 | `GAIN_ENERGY` | value | 临时能量 |
-| `APPLY_STATUS` | status / value / duration | `duration>0` 为临时力量/敏捷；`0` 为永久层数 |
+| `APPLY_STATUS` | status / value / duration | `duration>0` 为临时力量/敏捷；`0` 为永久层数；中毒在回合开始结算（无视格挡，结算后层数 -1） |
 | `HEAL` | value | 治疗；**负数按失去生命结算**（走 `loseHp`） |
 | `TRANSFORM` | attribute / value | 改属性：力量/敏捷/易伤/虚弱/中毒/最大生命/生命/能量/护甲 |
 | `DELIVER` | value | 交给队友（-1 随机），所有效果结算完后执行 |
@@ -56,13 +64,26 @@
 | `GROW` | value | 永久成长：每打一次，本牌实例在 `RunState.cardBonus` 里累加 |
 | `LOCK` | attribute | 本回合限制：`NO_DRAW` 不能抽牌、`NO_PLAY` 不能出牌、`NO_ATTACK` 不能打攻击牌；回合开始自动解除 |
 
-**费用**：`cost`；`costUpgraded`（-1 = 升级不变）；`xCost: true` 为 X 费（消耗全部能量，`cost` 建议写 -1）。
-**不可打出**：`unplayable: true`（诅咒/状态牌）。
-**虚无**：`ethereal` 字段已解析，**结算尚未接入**。
+**费用**：`cost`；`costUpgraded`（-1 = 升级不变）。
+
+**关键字**：统一写在 `keywords` 数组里，不再用布尔字段：
+
+```json
+"keywords": ["EXHAUST", "ETHEREAL", "UNPLAYABLE", "XCOST"]
+```
+
+| 关键字 | 含义 |
+| --- | --- |
+| `EXHAUST` | 消耗：打出后进消耗堆 |
+| `ETHEREAL` | 虚无：回合结束仍留在手牌时进消耗堆（会触发耗牌类能力） |
+| `UNPLAYABLE` | 不可打出：`playCard` 直接返回 false（诅咒/状态牌） |
+| `XCOST` | X 费：打出时消耗全部能量（`cost` 建议写 -1） |
+
+没有关键字的牌省略 `keywords` 字段；未知关键字会让加载报错。
 
 ## 4. 诅咒
 
-诅咒是 `type: CURSE` 的卡，`unplayable: true`；它的 `effects` 只在**回合结束仍留在手牌**时结算（`Battle::applyHandCurses`）。
+诅咒是 `type: CURSE` 的卡，`keywords` 里带 `UNPLAYABLE`；它的 `effects` 只在**回合结束仍留在手牌**时结算（`Battle::applyHandCurses`）。
 
 | 诅咒 | 效果 |
 | --- | --- |
@@ -97,6 +118,20 @@ const std::vector<BattleEvent>& events();
 void clearEvents();
 ```
 
+事件类型（`BattleEvent::Type`）：
+
+| 类型 | 含义 | 字段 |
+| --- | --- | --- |
+| `ENEMY_HIT` | 敌人受伤 | enemyIndex / amount / blocked |
+| `PLAYER_HIT` | 玩家被敌人攻击 | playerIndex / enemyIndex / amount / blocked |
+| `PLAYER_HP_LOSS` | 玩家直接失去生命（中毒/自伤/诅咒，不经格挡） | playerIndex / amount |
+| `BLOCK_GAINED` | 获得格挡 | playerIndex / amount |
+| `HEALED` | 回复生命 | playerIndex / amount |
+| `STATUS_APPLIED` | 上状态 | playerIndex 或 enemyIndex / statusName / amount |
+| `CARDS_DRAWN` | 抽牌 | playerIndex / amount |
+| `RELIC_TRIGGERED` | 遗物触发 | relicId |
+```
+
 ## 6. 数据文件
 
 ```
@@ -116,9 +151,6 @@ Resource/data/
 
 | 项 | 现状 |
 | --- | --- |
-| 中毒 | 只累加/递减层数，**不扣血**（玩家与敌人均未接入） |
-| 虚无（ethereal） | 字段已解析，回合结束不会自动消耗 |
-| 状态牌 | `status.json` 里的三张牌**没有标 `unplayable`**，可以被"空打" |
 | 敌人全体状态 | `APPLY_STATUS` 只支持单体，全体易伤/虚弱靠数据近似 |
 | 卡牌奖励 / 金币 | `BattleResult::goldEarned` 恒为 0；奖励流程未接 |
 | 事件类型 | 只记录伤害（`ENEMY_HIT`/`PLAYER_HIT`），治疗/护甲/状态无事件 |

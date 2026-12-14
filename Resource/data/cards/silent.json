@@ -8,9 +8,10 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "DRAW",
@@ -37,8 +38,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {

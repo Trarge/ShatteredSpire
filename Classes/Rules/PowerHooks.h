@@ -7,7 +7,7 @@
 //   onTurnStart   玩家回合开始（能量回满之后）
 //   onTurnEnd     玩家回合结束（清护甲之后，格挡能保留到敌方回合）
 //   onGainBlock   获得格挡后（主宰）
-//   onLoseHp      失去生命后（破裂）
+//   onLoseHp      失去生命后（破裂；中毒、自伤、诅咒都会走这里）
 //   onExhaust     有牌被消耗后（无痛 / 黑暗之拥）
 //   onCardDrawn   每次抽牌后（进化 / 火焰吐息，内部只对状态/诅咒生效）
 //   onAttackPlayed 打出一张攻击牌后（暴怒）

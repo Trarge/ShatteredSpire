@@ -8,8 +8,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -29,8 +27,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -50,8 +46,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -79,8 +73,6 @@
         "target": "ALL_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -101,8 +93,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -122,8 +112,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -150,8 +138,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -178,8 +164,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -201,8 +185,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": 0,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -223,8 +205,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": 0,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -252,8 +232,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -274,8 +252,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -296,8 +272,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -324,8 +298,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -346,8 +318,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -374,8 +344,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -397,8 +365,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -424,8 +390,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -446,8 +410,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -468,8 +430,6 @@
         "target": "ALL_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -491,8 +451,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -520,8 +478,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -542,8 +498,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -571,8 +525,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -599,8 +551,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 4,
         "costUpgraded": 3,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -621,8 +571,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -649,8 +597,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -677,9 +623,10 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": true,
         "canUpgrade": true,
+        "keywords": [
+            "ETHEREAL"
+        ],
         "effects": [
             {
                 "type": "DAMAGE",
@@ -698,8 +645,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -720,8 +665,6 @@
         "target": "SELF",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -742,9 +685,10 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "TRANSFORM",
@@ -765,8 +709,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -799,8 +741,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -821,8 +761,6 @@
         "target": "SELF",
         "cost": 2,
         "costUpgraded": 1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -843,8 +781,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -865,8 +801,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -887,8 +821,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -909,8 +841,6 @@
         "target": "SELF",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -931,9 +861,10 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": true,
         "canUpgrade": true,
+        "keywords": [
+            "ETHEREAL"
+        ],
         "effects": [
             {
                 "type": "BLOCK",
@@ -952,8 +883,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -980,8 +909,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1002,8 +929,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1024,9 +949,10 @@
         "target": "SINGLE_ENEMY",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "APPLY_STATUS",
@@ -1047,8 +973,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1069,8 +993,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1091,9 +1013,10 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "DAMAGE",
@@ -1112,8 +1035,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1135,8 +1056,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1157,8 +1076,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1186,8 +1103,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1208,8 +1123,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1230,8 +1143,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1253,9 +1164,10 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "GAIN_ENERGY",
@@ -1274,8 +1186,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1296,8 +1206,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1324,9 +1232,10 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "APPLY_STATUS",
@@ -1354,8 +1263,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1377,8 +1284,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1412,9 +1317,10 @@
         "target": "ALL_ENEMY",
         "cost": -1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "XCOST"
+        ],
         "effects": [
             {
                 "type": "DAMAGE",
@@ -1424,8 +1330,7 @@
                 "target": "ALL_ENEMY",
                 "timesFromX": true
             }
-        ],
-        "xCost": true
+        ]
     },
     {
         "uid": "ic_barricade",
@@ -1436,8 +1341,6 @@
         "target": "SELF",
         "cost": 3,
         "costUpgraded": 2,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1458,8 +1361,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1480,8 +1381,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 3,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1501,8 +1400,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1523,8 +1420,6 @@
         "target": "SELF",
         "cost": 3,
         "costUpgraded": 2,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1545,8 +1440,6 @@
         "target": "SELF",
         "cost": 3,
         "costUpgraded": 2,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1567,8 +1460,6 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1589,9 +1480,10 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": 0,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "BLOCK",
@@ -1611,9 +1503,10 @@
         "target": "SINGLE_ENEMY",
         "cost": 1,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "DAMAGE",
@@ -1641,8 +1534,6 @@
         "target": "SINGLE_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1665,8 +1556,6 @@
         "target": "ALL_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1695,9 +1584,10 @@
         "target": "SELF",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "BLOCK",
@@ -1716,8 +1606,6 @@
         "target": "SELF",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1738,9 +1626,10 @@
         "target": "SELF",
         "cost": 1,
         "costUpgraded": 0,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "DOUBLE",
@@ -1760,8 +1649,6 @@
         "target": "SELF",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": true,
         "effects": [
             {
@@ -1794,9 +1681,10 @@
         "target": "ALL_ENEMY",
         "cost": 2,
         "costUpgraded": -1,
-        "exhaust": true,
-        "ethereal": false,
         "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
         "effects": [
             {
                 "type": "DAMAGE",

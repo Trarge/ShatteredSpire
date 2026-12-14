@@ -37,7 +37,7 @@ struct Character
     int tmpDexterityTime = 0;   // 临时敏捷持续回合数
     int vulnerable = 0;    // 易伤：受到的伤害 ×1.5（按回合递减）
     int weak       = 0;    // 虚弱：造成的伤害 ×0.75（按回合递减）
-    int poison     = 0;    // 中毒：回合开始扣血（暂未接入）
+    int poison     = 0;    // 中毒：回合开始扣血，然后层数 -1
 
     // 本回合限制（由 LOCK 效果设置，回合开始清除）
     bool noDrawThisTurn   = false;   // 本回合不能再抽牌
@@ -152,7 +152,7 @@ struct Character
         // 护甲在自己回合开始时清除（startTurn），这里不动，才能挡敌方回合
         if (vulnerable > 0) --vulnerable;
         if (weak > 0)       --weak;
-        if (poison > 0)     --poison;
+        // 中毒在回合开始结算（Battle::applyPlayerPoison），这里不递减
         // 结束临时状态
         if(tmpDexterityTime > 0)    tmpDexterityTime--;
         if (tmpDexterityTime == 0){

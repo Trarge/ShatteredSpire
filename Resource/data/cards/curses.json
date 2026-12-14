@@ -9,11 +9,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ],
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
         "note": "原版无法移除；引擎没有移除机制，仅作为永久的负面牌"
     },
     {
@@ -26,11 +33,19 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": true,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ],
+        "keywords": [
+            "ETHEREAL",
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
         "note": "虚无（ethereal）字段已标记，但引擎暂未实现「回合结束自动消耗」"
     },
     {
@@ -43,11 +58,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ],
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
         "note": "原版无法移除，通常由遗物「召唤铃铛」带入"
     },
     {
@@ -60,11 +82,19 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "TRANSFORM", "attribute": "HP", "value": -2, "valueUpgraded": -1, "times": 1 } ]
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "attribute": "HP",
+                "value": -2,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
     },
     {
         "uid": "ic_doubt",
@@ -76,11 +106,19 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "TRANSFORM", "attribute": "STRENGTH", "value": -1, "valueUpgraded": -1, "times": 1 } ]
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "attribute": "STRENGTH",
+                "value": -1,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
     },
     {
         "uid": "ic_injury",
@@ -92,11 +130,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ]
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
     },
     {
         "uid": "ic_normality",
@@ -108,11 +153,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ],
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
         "note": "「单回合最多打 3 张」尚未实现"
     },
     {
@@ -125,11 +177,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ]
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
     },
     {
         "uid": "ic_parasite",
@@ -141,11 +200,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ],
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
         "note": "原版无法移除并会降低最大生命；引擎没有移除机制"
     },
     {
@@ -158,11 +224,20 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "TRANSFORM", "attribute": "HP", "valueFrom": "HAND_SIZE", "value": 0, "valueUpgraded": -1, "times": 1 } ]
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "attribute": "HP",
+                "valueFrom": "HAND_SIZE",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
     },
     {
         "uid": "ic_shame",
@@ -174,11 +249,19 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "TRANSFORM", "attribute": "DEXTERITY", "value": -1, "valueUpgraded": -1, "times": 1 } ]
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "TRANSFORM",
+                "attribute": "DEXTERITY",
+                "value": -1,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ]
     },
     {
         "uid": "ic_writhe",
@@ -190,11 +273,18 @@
         "target": "NONE",
         "cost": 0,
         "costUpgraded": -1,
-        "exhaust": false,
-        "ethereal": false,
         "canUpgrade": false,
-        "unplayable": true,
-        "effects": [ { "type": "BLOCK", "value": 0, "valueUpgraded": -1, "times": 1 } ],
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 0,
+                "valueUpgraded": -1,
+                "times": 1
+            }
+        ],
         "note": "「固有」尚未实现"
     }
 ]

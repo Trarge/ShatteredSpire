@@ -159,7 +159,7 @@ void CardView::refreshText()
     const int cost = (_inst.upgraded && _def.costUpgraded >= 0) ? _def.costUpgraded : _def.cost;
 
     // X 费牌（旋风斩等）：费用位显示 X，不能显示 -1
-    if (_def.xCost || cost < 0)
+    if (_def.hasKeyword(CardKeyword::XCOST) || cost < 0)
     {
         _cost->setString("X");
     }
