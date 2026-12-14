@@ -3,6 +3,7 @@
 
 enum class GameState {
     MENU,           // 主菜单
+    LAN_LOBBY,      //联机大厅
     CHARACTER,      // 角色选择
     MAP,            // 地图
     BATTLE,         // 战斗
