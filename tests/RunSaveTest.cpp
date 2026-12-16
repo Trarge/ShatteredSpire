@@ -1,0 +1,272 @@
+﻿#include "Card/CardDatabase.h"
+#include "Character/CharacterDatabase.h"
+#include "Core/RunSave.h"
+#include "Core/RunState.h"
+#include "Relic/RelicDatabase.h"
+#include "json/document.h"
+#include "json/stringbuffer.h"
+#include "json/writer.h"
+#include "platform/CCFileUtils.h"
+
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+
+constexpr std::uint32_t kSeed = 3000000123u;
+constexpr std::uint32_t kDeckUid = 3000000200u;
+constexpr std::uint32_t kBonusUid = 3000000300u;
+
+void expect(bool condition, const char* message)
+{
+    if (!condition) throw std::runtime_error(message);
+}
+
+RunState makeRun()
+{
+    RunState run;
+    run.resetPlayersWithHp({"ironclad", "silent"}, {80, 70}, kSeed);
+    auto& first = run.players[0];
+    auto& second = run.players[1];
+    second.uid = 3000000150u;
+    first.hp = 31;
+    first.money = 17;
+    second.hp = 23;
+    second.money = 41;
+    first.deck.push_back({"strike", true, 0, kDeckUid});
+    second.deck.push_back({"defend", false, 0, 42u});
+    run.cardBonus[kBonusUid] = 6; // 已离开牌组的卡也占用编号。
+    run.cardBonus[42u] = 3;
+    expect(run.grantRelicRewards({{first.uid, "ember_amulet"}, {second.uid, "shadow_watch"}})
+           == RelicRewardResult::GRANTED, "Could not grant starter relics");
+    first.relics.front().counter = 3;
+    first.relics.front().used = true;
+
+    // 逐层走到固定宝箱行，保留后续可选路线供还原后比较。
+    bool settledBattle = false;
+    const int treasureRow = run.map.graph().totalRows / 2 - 1;
+    for (int row = 0; row <= treasureRow; ++row) {
+        const auto next = run.map.availableNextNodeIds();
+        expect(!next.empty(), "Missing route to treasure");
+        const auto entered = run.enterMapNode(next.front());
+        expect(entered.accepted, "Could not enter room");
+        if (entered.nextState == GameState::BATTLE) {
+            expect(run.completeCurrentMapNode().accepted, "Could not settle battle");
+            settledBattle = true;
+        }
+        if (row == treasureRow) {
+            expect(entered.nodeType == MapNodeType::TREASURE && entered.grantedRelics.size() == 2,
+                   "Treasure should grant both players a relic");
+        }
+    }
+    expect(settledBattle && !run.map.availableNextNodeIds().empty(), "Incomplete route fixture");
+    return run;
+}
+
+void expectSameMap(const DungeonMap& expected, const DungeonMap& actual)
+{
+    const auto& a = expected.graph();
+    const auto& b = actual.graph();
+    expect(a.seed == b.seed && a.totalRows == b.totalRows && a.totalCols == b.totalCols &&
+           a.bossNodeId == b.bossNodeId && a.nodes.size() == b.nodes.size(), "Map dimensions or seed changed");
+    for (std::size_t i = 0; i < a.nodes.size(); ++i) {
+        const auto& x = a.nodes[i];
+        const auto& y = b.nodes[i];
+        expect(x.id == y.id && x.row == y.row && x.col == y.col && x.type == y.type &&
+               x.encounterSeed == y.encounterSeed && x.nextIds == y.nextIds, "Map node or edge changed");
+    }
+    const auto& p = expected.progress();
+    const auto& q = actual.progress();
+    expect(p.currentNodeId == q.currentNodeId && p.currentNodeResolved == q.currentNodeResolved &&
+           p.bossDefeated == q.bossDefeated && p.visitedNodeIds == q.visitedNodeIds, "Map progress changed");
+    expect(expected.availableNextNodeIds() == actual.availableNextNodeIds(), "Next rooms changed");
+}
+
+void expectSameRun(const RunState& expected, const RunState& actual)
+{
+    expect(expected.seed == actual.seed && expected.floor == actual.floor &&
+           expected.cardBonus == actual.cardBonus, "Run fields changed");
+    expectSameMap(expected.map, actual.map);
+    expect(expected.players.size() == actual.players.size(), "Player count changed");
+    for (std::size_t i = 0; i < expected.players.size(); ++i) {
+        const auto& a = expected.players[i];
+        const auto& b = actual.players[i];
+        expect(a.uid == b.uid && a.characterId == b.characterId && a.hp == b.hp &&
+               a.maxHp == b.maxHp && a.money == b.money, "Player fields changed");
+        expect(a.deck.size() == b.deck.size(), "Deck size changed");
+        for (std::size_t j = 0; j < a.deck.size(); ++j) {
+            const auto& x = a.deck[j];
+            const auto& y = b.deck[j];
+            expect(x.defId == y.defId && x.uid == y.uid && x.upgraded == y.upgraded &&
+                   x.constModifier == y.constModifier, "Card fields changed");
+        }
+        expect(a.relics.size() == b.relics.size(), "Relic count changed");
+        for (std::size_t j = 0; j < a.relics.size(); ++j) {
+            const auto& x = a.relics[j];
+            const auto& y = b.relics[j];
+            expect(x.defId == y.defId && x.counter == y.counter && x.used == y.used, "Relic fields changed");
+        }
+    }
+}
+
+void testMemory(const RunState& run)
+{
+    const std::string json = RunSave::serialize(run);
+    expect(json == RunSave::serialize(run), "Serialization must be deterministic");
+    RunState restored;
+    std::string error = "old error";
+    expect(RunSave::deserialize(json, restored, &error) && error.empty(), "Valid save rejected");
+    expectSameRun(run, restored);
+    expect(RunSave::serialize(restored) == json, "Round trip changed the JSON");
+    auto& cards = CardDatabase::instance();
+    expect(cards.makeInstance("strike").uid > kBonusUid, "UID must exceed the largest bonus key");
+
+    // 第二次把最大编号放在牌组里，单独验证发号器也扫描牌组。
+    RunState newer = run;
+    auto& card = newer.players[1].deck.front();
+    card.uid = kBonusUid + 100;
+    card.constModifier = 2;
+    expect(RunSave::deserialize(RunSave::serialize(newer), restored), "Second save rejected");
+    expect(cards.makeInstance("strike").uid > card.uid, "UID must exceed the largest deck UID");
+    expect(restored.players[1].deck.front().constModifier == 0, "Turn discounts must expire");
+}
+
+void testBadSaves(const RunState& run)
+{
+    RunState original;
+    original.reset("silent", 70, 17);
+    original.players[0].money = 88;
+    original.players[0].deck.push_back({"strike", false, 2, 9u});
+    RunState out = original;
+    auto reject = [&](const std::string& text, const char* message) {
+        std::string error;
+        expect(!RunSave::deserialize(text, out, &error) && !error.empty(), message);
+        expectSameRun(original, out);
+    };
+    reject("{", "Invalid JSON accepted");
+
+    // 每次都从同一份有效 JSON 开始，只篡改一个字段。
+    const auto json = RunSave::serialize(run);
+    auto tamper = [&](const char* message, void (*change)(rapidjson::Document&)) {
+        rapidjson::Document doc;
+        doc.Parse(json.c_str());
+        expect(!doc.HasParseError(), "Cannot parse test fixture");
+        change(doc);
+        rapidjson::StringBuffer buffer;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+        doc.Accept(writer);
+        reject(buffer.GetString(), message);
+    };
+    tamper("Wrong version accepted", [](rapidjson::Document& doc) {
+        doc["version"].SetInt(RunSave::kFormatVersion + 1);
+    });
+    tamper("Excess HP accepted", [](rapidjson::Document& doc) {
+        auto& player = doc["players"][0];
+        player["hp"].SetInt(player["maxHp"].GetInt() + 1);
+    });
+    tamper("Negative money accepted", [](rapidjson::Document& doc) {
+        doc["players"][1]["money"].SetInt(-1);
+    });
+    tamper("Duplicate team relic accepted", [](rapidjson::Document& doc) {
+        const auto& relics = doc["players"][0]["relics"];
+        const auto& reward = relics[relics.Size() - 1]["defId"];
+        doc["players"][1]["relics"][0]["defId"].CopyFrom(reward, doc.GetAllocator());
+    });
+    tamper("Skipped map row accepted", [](rapidjson::Document& doc) {
+        auto& visited = doc["map"]["visitedNodeIds"];
+        visited.Erase(visited.Begin() + 1);
+    });
+}
+
+void testFiles(const RunState& run, const std::string& path)
+{
+    auto* files = cocos2d::FileUtils::getInstance();
+    const auto temp = path + ".tmp";
+    RunState out = run;
+    std::string error;
+    expect(!RunSave::hasSaveFile(path), "Test must start without a save");
+    expect(!RunSave::loadFromFile(out, path, &error) && error == "存档文件不存在", "Missing file not reported");
+    expectSameRun(run, out);
+
+    expect(RunSave::saveToFile(run, path, &error) && error.empty(), "First save failed");
+    expect(RunSave::hasSaveFile(path) && !files->isFileExist(temp), "First save not finalized");
+    expect(files->getStringFromFile(path) == RunSave::serialize(run), "Wrong JSON on disk");
+
+    RunState latest = run;
+    latest.players[1].money += 123;
+    // 占用临时文件名，模拟写入失败。原文件必须仍可读取。
+    expect(files->createDirectory(temp), "Could not block the temp path");
+    expect(!RunSave::saveToFile(latest, path, &error) && !error.empty(), "Blocked save should fail");
+    expect(files->removeDirectory(temp), "Could not unblock the temp path");
+    expect(RunSave::loadFromFile(out, path, &error) && error.empty(), "Old save lost after failed write");
+    expectSameRun(run, out);
+
+    expect(RunSave::saveToFile(latest, path, &error) && error.empty(), "Overwrite failed");
+    expect(!files->isFileExist(temp), "Overwrite left a temp file");
+    expect(RunSave::loadFromFile(out, path, &error) && error.empty(), "Cannot reload latest save");
+    expectSameRun(latest, out);
+
+    expect(files->writeStringToFile("{broken", path), "Cannot write corrupt fixture");
+    expect(!RunSave::loadFromFile(out, path, &error) && !error.empty(), "Corrupt save accepted");
+    expectSameRun(latest, out);
+
+    expect(files->writeStringToFile("partial", temp), "Cannot write stale temp file");
+    expect(RunSave::deleteSaveFile(path) && !RunSave::hasSaveFile(path) && !files->isFileExist(temp),
+           "Delete must remove both files");
+    expect(RunSave::deleteSaveFile(path), "Deleting twice should succeed");
+    expect(files->writeStringToFile("orphan", temp), "Cannot write orphan temp file");
+    expect(RunSave::deleteSaveFile(path) && !files->isFileExist(temp), "Orphan temp file left behind");
+
+    // 正式路径被目录占用，临时文件可写，但重命名必须失败并清理临时文件。
+    expect(files->createDirectory(path), "Could not block the final path");
+    error.clear();
+    expect(!RunSave::saveToFile(run, path, &error) && !error.empty(), "Rename failure not reported");
+    expect(files->isDirectoryExist(path) && !files->isFileExist(temp), "Failed rename left a temp file");
+    expect(files->removeDirectory(path), "Could not unblock the final path");
+}
+
+void testDisk(const RunState& run)
+{
+    auto* files = cocos2d::FileUtils::getInstance();
+    std::string root = files->getWritablePath();
+    expect(!root.empty() && files->isAbsolutePath(root), "Missing writable directory");
+    if (root.back() != '/' && root.back() != '\\') root += '/';
+    expect(RunSave::defaultSavePath() == root + "run_save.json", "Unexpected default path");
+
+    // 仅检查默认路径的字符串。所有读写都在本次测试独占的目录中进行。
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = root + "RunSaveTest_" + std::to_string(stamp);
+    expect(!files->isDirectoryExist(dir) && !files->isFileExist(dir), "Test path already in use");
+    try {
+        testFiles(run, dir + "/双人存档.json");
+    } catch (...) {
+        if (files->isDirectoryExist(dir)) files->removeDirectory(dir);
+        throw;
+    }
+    expect(files->removeDirectory(dir) && !files->isDirectoryExist(dir), "Test directory left behind");
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    try {
+        if (argc > 1) cocos2d::FileUtils::getInstance()->addSearchPath(argv[1], true);
+        expect(RelicDatabase::instance().load("data/relics/index.json"), "Could not load relic definitions");
+        expect(CardDatabase::instance().load("data/cards/index.json"), "Could not load card definitions");
+        expect(CharacterDatabase::instance().load("data/characters/index.json"), "Could not load characters");
+        const RunState run = makeRun();
+        testMemory(run);
+        std::cout << "[PASS] Memory round trip, deterministic JSON, map and card UIDs\n";
+        testBadSaves(run);
+        std::cout << "[PASS] 6 invalid saves rejected without changing the original run\n";
+        testDisk(run);
+        std::cout << "[PASS] Disk round trip, overwrite, corrupt save, write/rename failures and cleanup\n";
+    } catch (const std::exception& error) {
+        std::cerr << "[FAIL] " << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}

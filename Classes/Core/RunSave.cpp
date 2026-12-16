@@ -8,6 +8,7 @@
 #include "json/error/en.h"
 #include "json/prettywriter.h"
 #include "json/stringbuffer.h"
+#include "platform/CCFileUtils.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -19,6 +20,7 @@
 namespace RunSave {
 namespace {
 
+using cocos2d::FileUtils;
 using rapidjson::Value;
 using Writer = rapidjson::PrettyWriter<rapidjson::StringBuffer>;
 
@@ -64,6 +66,22 @@ bool fail(std::string* error, const std::string& reason)
 {
     if (error) *error = reason;
     return false;
+}
+
+std::string resolvePath(const std::string& path)
+{
+    if (!path.empty()) return path;
+
+    std::string dir = FileUtils::getInstance()->getWritablePath();
+    if (dir.empty()) return {};
+    if (dir.back() != '/' && dir.back() != '\\') dir += '/';
+    return dir + "run_save.json";
+}
+
+bool removeIfExists(const std::string& path)
+{
+    auto* files = FileUtils::getInstance();
+    return !files->isFileExist(path) || files->removeFile(path);
 }
 
 // 缺少字段或上层不是对象时返回 JSON null，让类型检查安全地失败。
@@ -285,6 +303,68 @@ bool deserialize(const std::string& jsonText, RunState& outRun, std::string* out
     outRun = std::move(parsed);
     if (outError) outError->clear();
     return true;
+}
+
+std::string defaultSavePath()
+{
+    return resolvePath("");
+}
+
+bool hasSaveFile(const std::string& path)
+{
+    const std::string target = resolvePath(path);
+    return !target.empty() && FileUtils::getInstance()->isFileExist(target);
+}
+
+bool saveToFile(const RunState& run, const std::string& path, std::string* outError)
+{
+    const std::string target = resolvePath(path);
+    if (target.empty()) return fail(outError, "无法确定存档路径");
+
+    auto* files = FileUtils::getInstance();
+    const auto separator = target.find_last_of("/\\");
+    if (separator != std::string::npos) {
+        const std::string dir = target.substr(0, separator + 1);
+        if (!files->isDirectoryExist(dir) && !files->createDirectory(dir))
+            return fail(outError, "无法创建存档目录");
+    }
+
+    const std::string json = serialize(run);
+    const std::string temp = target + ".tmp";
+    // 此版本的 FileUtils 未检查 fwrite 的返回值，替换旧档前先读回核对。
+    if (!files->writeStringToFile(json, temp) || files->getStringFromFile(temp) != json) {
+        removeIfExists(temp);
+        return fail(outError, "临时存档写入失败或内容不完整");
+    }
+    if (!files->renameFile(temp, target)) {
+        removeIfExists(temp);
+        return fail(outError, "无法替换正式存档");
+    }
+
+    if (outError) outError->clear();
+    return true;
+}
+
+bool loadFromFile(RunState& outRun, const std::string& path, std::string* outError)
+{
+    const std::string target = resolvePath(path);
+    if (target.empty()) return fail(outError, "无法确定存档路径");
+
+    auto* files = FileUtils::getInstance();
+    if (!files->isFileExist(target)) return fail(outError, "存档文件不存在");
+
+    const std::string text = files->getStringFromFile(target);
+    if (text.empty()) return fail(outError, "存档文件为空或读取失败");
+    return deserialize(text, outRun, outError);
+}
+
+bool deleteSaveFile(const std::string& path)
+{
+    const std::string target = resolvePath(path);
+    if (target.empty()) return false;
+
+    removeIfExists(target + ".tmp");
+    return removeIfExists(target);
 }
 
 } // namespace RunSave
