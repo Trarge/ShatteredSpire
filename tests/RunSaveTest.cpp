@@ -1,5 +1,6 @@
 ﻿#include "Card/CardDatabase.h"
 #include "Character/CharacterDatabase.h"
+#include "Core/GameManager.h"
 #include "Core/RunSave.h"
 #include "Core/RunState.h"
 #include "Relic/RelicDatabase.h"
@@ -24,6 +25,8 @@ void expect(bool condition, const char* message)
     if (!condition) throw std::runtime_error(message);
 }
 
+void advanceToTreasure(RunState& run);
+
 RunState makeRun()
 {
     RunState run;
@@ -44,7 +47,13 @@ RunState makeRun()
     first.relics.front().counter = 3;
     first.relics.front().used = true;
 
-    // 逐层走到固定宝箱行，保留后续可选路线供还原后比较。
+    advanceToTreasure(run);
+    return run;
+}
+
+// 逐层走到固定宝箱行，保留后续可选路线供还原后比较。
+void advanceToTreasure(RunState& run)
+{
     bool settledBattle = false;
     const int treasureRow = run.map.graph().totalRows / 2 - 1;
     for (int row = 0; row <= treasureRow; ++row) {
@@ -57,12 +66,11 @@ RunState makeRun()
             settledBattle = true;
         }
         if (row == treasureRow) {
-            expect(entered.nodeType == MapNodeType::TREASURE && entered.grantedRelics.size() == 2,
-                   "Treasure should grant both players a relic");
+            expect(entered.nodeType == MapNodeType::TREASURE && entered.grantedRelics.size() == run.playerCount(),
+                   "Treasure should grant each player a relic");
         }
     }
     expect(settledBattle && !run.map.availableNextNodeIds().empty(), "Incomplete route fixture");
-    return run;
 }
 
 void expectSameMap(const DungeonMap& expected, const DungeonMap& actual)
@@ -227,7 +235,7 @@ void testFiles(const RunState& run, const std::string& path)
     expect(files->removeDirectory(path), "Could not unblock the final path");
 }
 
-void testDisk(const RunState& run)
+std::string uniqueTestDirectory()
 {
     auto* files = cocos2d::FileUtils::getInstance();
     std::string root = files->getWritablePath();
@@ -239,6 +247,13 @@ void testDisk(const RunState& run)
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto dir = root + "RunSaveTest_" + std::to_string(stamp);
     expect(!files->isDirectoryExist(dir) && !files->isFileExist(dir), "Test path already in use");
+    return dir;
+}
+
+void testDisk(const RunState& run)
+{
+    auto* files = cocos2d::FileUtils::getInstance();
+    const auto dir = uniqueTestDirectory();
     try {
         testFiles(run, dir + "/双人存档.json");
     } catch (...) {
@@ -246,6 +261,108 @@ void testDisk(const RunState& run)
         throw;
     }
     expect(files->removeDirectory(dir) && !files->isDirectoryExist(dir), "Test directory left behind");
+}
+
+void testGameManagerSaveRestore()
+{
+    auto& game = GameManager::getInstance();
+    auto* files = cocos2d::FileUtils::getInstance();
+    const auto dir = uniqueTestDirectory();
+    const auto path = dir + "/单机存档.json";
+    const auto invalidPath = dir + "/不可续玩.json";
+    std::string error;
+
+    try {
+        expect(game.startRunWithCharacterIds(kSeed, {"ironclad"}), "Cannot start single player run");
+        auto& run = game.getRunState();
+        advanceToTreasure(run);
+        expect(!run.local().deck.empty(), "Missing starting deck");
+        run.cardBonus[run.local().deck.front().uid] = 2;
+        const RunState checkpoint = run;
+        const auto session = game.lanSession().state();
+        expect(!game.continueSavedRun(path, &error) && error == "存档文件不存在", "Missing save accepted");
+        expectSameRun(checkpoint, run);
+        expect(game.getState() == GameState::MAP && game.lanSession().state() == session,
+               "Missing save changed the session");
+        expect(game.saveCurrentRun(path, &error) && error.empty(), "Cannot save checkpoint");
+        const auto original = files->getStringFromFile(path);
+        expect(original == RunSave::serialize(checkpoint), "Wrong checkpoint on disk");
+
+        game.returnToMenu();
+        expect(run.players.empty() && run.map.empty() && game.getState() == GameState::MENU,
+               "Returning to menu did not clear the run");
+        expect(game.hasSavedRun(path), "Returning to menu lost the save");
+        game.getRng().reseed(17); // 刻意换种子，避免未重设随机源也能通过测试。
+        error = "old error";
+        expect(game.continueSavedRun(path, &error) && error.empty(), "Cannot resume checkpoint");
+        expectSameRun(checkpoint, run);
+        expect(game.getState() == GameState::MAP, "Resume did not return to map");
+        Rng expected(kSeed);
+        for (int i = 0; i < 8; ++i) {
+            expect(game.getRng().nextUInt() == expected.nextUInt(), "Wrong RNG sequence after resume");
+        }
+
+        // 回到菜单后联机会话已关闭，仍允许正常保存。
+        expect(game.lanSession().state() == network::SessionState::CLOSED && game.saveCurrentRun(path),
+               "Closed LAN session blocked a valid save");
+
+        // 每种状态都测试两个方向：禁止覆盖旧档，也禁止从另一个文件载入。
+        auto reject = [&](const RunState& invalid, const char* message) {
+            run = invalid;
+            error.clear();
+            expect(!game.saveCurrentRun(path, &error) && !error.empty(), message);
+            expect(files->getStringFromFile(path) == original, "Rejected save changed the checkpoint");
+
+            expect(RunSave::saveToFile(invalid, invalidPath, &error), "Cannot write invalid checkpoint");
+            RunState decoded;
+            expect(RunSave::loadFromFile(decoded, invalidPath, &error), "Fixture must be valid JSON");
+            expectSameRun(invalid, decoded);
+
+            run = checkpoint;
+            game.setState(GameState::BATTLE);
+            expect(!game.continueSavedRun(invalidPath, &error) && !error.empty(), message);
+            expectSameRun(checkpoint, run);
+            expect(game.getState() == GameState::BATTLE, "Rejected resume changed game state");
+            expect(game.getRng().nextUInt() == expected.nextUInt(), "Rejected resume reset RNG");
+            game.setState(GameState::MAP);
+        };
+        reject(makeRun(), "Multiplayer checkpoint accepted");
+        reject(RunState{}, "Empty run accepted");
+        RunState invalid = checkpoint;
+        invalid.map.reset();
+        reject(invalid, "Missing map accepted");
+        invalid = checkpoint;
+        invalid.local().hp = 0;
+        reject(invalid, "Dead player accepted");
+
+        // 从第一场战斗走到 Boss，使用实际节点结算产生两种不可续玩的状态。
+        RunState route;
+        route.reset("ironclad", 80, kSeed);
+        for (int row = 0; row < route.map.graph().totalRows; ++row) {
+            const auto next = route.map.availableNextNodeIds();
+            expect(!next.empty(), "Missing route to boss");
+            const auto entered = route.enterMapNode(next.front());
+            expect(entered.accepted, "Could not enter room on boss route");
+            if (row == 0) {
+                expect(entered.nextState == GameState::BATTLE && !route.map.progress().currentNodeResolved,
+                       "Expected an unresolved first battle");
+                reject(route, "Unresolved battle accepted");
+            }
+            if (entered.nextState == GameState::BATTLE) {
+                expect(route.completeCurrentMapNode().accepted, "Could not finish battle on boss route");
+            }
+        }
+        expect(route.map.progress().bossDefeated, "Boss was not defeated");
+        reject(route, "Completed run accepted");
+
+        expect(game.clearSavedRun(path) && !game.hasSavedRun(path), "Cannot clear checkpoint");
+        expect(game.clearSavedRun(invalidPath) && !game.hasSavedRun(invalidPath), "Cannot clear test fixture");
+        game.returnToMenu();
+    } catch (...) {
+        if (files->isDirectoryExist(dir)) files->removeDirectory(dir);
+        throw;
+    }
+    expect(files->removeDirectory(dir) && !files->isDirectoryExist(dir), "Session test directory left behind");
 }
 
 } // namespace
@@ -264,6 +381,8 @@ int main(int argc, char** argv)
         std::cout << "[PASS] 6 invalid saves rejected without changing the original run\n";
         testDisk(run);
         std::cout << "[PASS] Disk round trip, overwrite, corrupt save, write/rename failures and cleanup\n";
+        testGameManagerSaveRestore();
+        std::cout << "[PASS] GameManager checkpoint, map and RNG restore, 6 save/resume rejections and cleanup\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';
         return EXIT_FAILURE;

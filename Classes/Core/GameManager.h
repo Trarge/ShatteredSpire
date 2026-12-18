@@ -1,4 +1,9 @@
-﻿#ifndef GAME_MANAGER_H
+﻿// 单机存档用法（省略路径时使用默认的 run_save.json）：
+//   auto& game = GameManager::getInstance();
+//   game.saveCurrentRun();                         // 节点结算后显式保存
+//   if (game.hasSavedRun()) game.continueSavedRun(); // 续玩成功后进入地图
+//   game.clearSavedRun();                          // 战败、通关或放弃本局时调用
+#ifndef GAME_MANAGER_H
 #define GAME_MANAGER_H
 
 #include "GameState.h"
@@ -8,12 +13,14 @@
 #include "Card/Deck.h"
 #include "Character/CharacterDatabase.h"
 #include "Core/CharacterSelect.h"
+#include "Core/RunSave.h"
 #include "Relic/RelicDatabase.h"
 #include "Network/LanSession.h"
 
 #include <cstdint>
 #include <vector>
 #include <string>
+#include <utility>
 
 /**
  * @brief 全局唯一的游戏会话入口。
@@ -42,6 +49,20 @@ private:
             if (!id.empty()) rewards.push_back({player.uid, id});
         }
         runState.grantRelicRewards(rewards);
+    }
+
+    // 存盘和续玩只接受同一种检查点，避免恢复到尚未结算的战斗。
+    static bool validateSinglePlayerSaveState(const RunState& state, std::string* outError) {
+        const char* reason = nullptr;
+        if (state.players.size() != 1) reason = "单机存档必须恰好有一名玩家";
+        else if (state.isDead()) reason = "玩家已阵亡，无法保存或续玩";
+        else if (state.map.empty()) reason = "地图尚未生成，无法保存或续玩";
+        else if (!state.map.progress().currentNodeResolved) reason = "当前节点尚未结算，无法保存或续玩";
+        else if (state.map.progress().bossDefeated) reason = "本局已通关，无法保存或续玩";
+
+        if (!reason) return true;
+        if (outError) *outError = reason;
+        return false;
     }
 
 public:
@@ -136,6 +157,49 @@ public:
     bool confirmCharacterSelection(std::uint32_t seed = 0) {
         if (!_characterSelect.isComplete()) return false;
         return startRunWithCharacterIds(seed, _characterSelect.buildCharacterIds());
+    }
+
+    // ---------------- 单机存档（仅在调用时读写磁盘） ----------------
+
+    // 只检查文件是否存在，内容在续玩时校验。
+    bool hasSavedRun(const std::string& path = "") const {
+        return RunSave::hasSaveFile(path);
+    }
+
+    // 仅允许在单机节点间保存，校验失败时保留原存档。
+    bool saveCurrentRun(const std::string& path = "", std::string* outError = nullptr) const {
+        const auto session = _lanSession.state();
+        if (session != network::SessionState::IDLE && session != network::SessionState::CLOSED) {
+            if (outError) *outError = "联机模式下不支持单机存档";
+            return false;
+        }
+        if (!validateSinglePlayerSaveState(runState, outError)) return false;
+        return RunSave::saveToFile(runState, path, outError);
+    }
+
+    // 读取并校验临时数据，成功后才断开联机并切换到存档中的地图。
+    bool continueSavedRun(const std::string& path = "", std::string* outError = nullptr) {
+        auto& db = CharacterDatabase::instance();
+        if (!db.isLoaded() && !db.load("data/characters/index.json")) {
+            if (outError) *outError = "角色数据加载失败，无法续玩";
+            return false;
+        }
+
+        RunState loaded;
+        if (!RunSave::loadFromFile(loaded, path, outError)) return false;
+        if (!validateSinglePlayerSaveState(loaded, outError)) return false;
+
+        _lanSession.disconnect();
+        runState = std::move(loaded);
+        rng.reseed(runState.seed);
+        currentState = GameState::MAP;
+        if (outError) outError->clear();
+        return true;
+    }
+
+    // 删除本地存档，保留当前内存中的游戏进度。
+    bool clearSavedRun(const std::string& path = "") const {
+        return RunSave::deleteSaveFile(path);
     }
 
     // 清空本局数据并回到主菜单。
