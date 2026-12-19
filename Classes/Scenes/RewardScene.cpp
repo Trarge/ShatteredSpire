@@ -97,6 +97,10 @@ void RewardScene::collectRewards()
     // 结算当前地图节点：金币 / 遗物在这里入账，返回的是"给了什么"，用来展示
     const MapNodeOutcome outcome = run.completeCurrentMapNode();
     _bossDefeated = outcome.bossDefeated;
+    if (_bossDefeated)
+    {
+        gm.clearSavedRun();   // 通关：删除续玩存档
+    }
 
     if (outcome.goldGranted > 0)
     {

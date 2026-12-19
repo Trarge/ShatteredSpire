@@ -102,6 +102,10 @@ bool MapScene::init()
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, _mapLayer);
 
+    // 进入地图就是一个干净的检查点：开局、领完奖励回地图、读档后都会经过这里。
+    // 联机或战斗未结算时 saveCurrentRun 会自行拒绝，这里不需要额外判断。
+    GameManager::getInstance().saveCurrentRun();
+
     refreshMap();
     return true;
 }
@@ -331,6 +335,9 @@ void MapScene::enterNode(int nodeId)
     }
 
     showToast(message);
+
+    // 营火/宝箱即时结算后落盘，保留最新血量与遗物
+    GameManager::getInstance().saveCurrentRun();
 
     // 顶部数值可能变了（回血 / 金币）
     if (_topBar != nullptr)

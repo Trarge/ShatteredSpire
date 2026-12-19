@@ -21,6 +21,7 @@ public:
     CREATE_FUNC(MainMenuScene);
 
 private:
+    void onContinueGame(cocos2d::Ref* sender);
     void onStartGame(cocos2d::Ref* sender);
     void onLanGame(cocos2d::Ref* sender);
     void onQuit(cocos2d::Ref* sender);
@@ -33,6 +34,7 @@ private:
     void setDisplayMode(bool fullscreen);
     void refreshSettingsButtons();
 
+    cocos2d::Label* _saveHint     = nullptr;
     cocos2d::Node* _settingsPanel = nullptr;
     cocos2d::Menu* _settingsMenu  = nullptr;
     cocos2d::Label* _windowLabel  = nullptr;

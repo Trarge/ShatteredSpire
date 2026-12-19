@@ -55,6 +55,16 @@ bool MainMenuScene::init()
     this->addChild(title, 1);
 
     // 按钮
+    Vector<MenuItem*> menuItems;
+    if (GameManager::getInstance().hasSavedRun())
+    {
+        auto continueLabel = Label::createWithSystemFont("继续游戏", Theme::font(), 34);
+        continueLabel->setColor(Theme::gold());
+        continueLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+        continueLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
+        menuItems.pushBack(MenuItemLabel::create(continueLabel, CC_CALLBACK_1(MainMenuScene::onContinueGame, this)));
+    }
+
     auto startLabel = Label::createWithSystemFont("开始游戏", Theme::font(), 34);
     startLabel->setColor(Theme::text());
     startLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
@@ -81,10 +91,20 @@ bool MainMenuScene::init()
     quitLabel->enableShadow(Color4B(0, 0, 0, 180), Size(2, -2), 3);
     auto quitItem = MenuItemLabel::create(quitLabel, CC_CALLBACK_1(MainMenuScene::onQuit, this));
 
-    auto menu = Menu::create(startItem, lanItem, settingsItem, quitItem, nullptr);
+    menuItems.pushBack(startItem);
+    menuItems.pushBack(lanItem);
+    menuItems.pushBack(settingsItem);
+    menuItems.pushBack(quitItem);
+
+    auto menu = Menu::createWithArray(menuItems);
     menu->alignItemsVerticallyWithPadding(26);
     menu->setPosition(center.x, center.y - 70);
     this->addChild(menu, 1);
+
+    _saveHint = Label::createWithSystemFont("", Theme::font(), 18);
+    _saveHint->setColor(Theme::dim());
+    _saveHint->setPosition(center.x, origin.y + 42.0f);
+    this->addChild(_saveHint, 1);
 
     auto listener = EventListenerKeyboard::create();
     listener->onKeyPressed = CC_CALLBACK_2(MainMenuScene::onKeyPressed, this);
@@ -196,6 +216,28 @@ void MainMenuScene::refreshSettingsButtons()
     const bool full = DisplaySettings::isFullscreen();
     _windowLabel->setColor(full ? Theme::dim() : Theme::gold());
     _fullLabel->setColor(full ? Theme::gold() : Theme::dim());
+}
+
+void MainMenuScene::onContinueGame(Ref* sender)
+{
+    std::string error;
+    auto& gm = GameManager::getInstance();
+    if (gm.continueSavedRun("", &error))
+    {
+        SceneRouter::goTo(GameState::MAP);
+        return;
+    }
+
+    // 存档损坏或不再有效：提示原因并删除坏档，避免每次启动都卡在这里
+    gm.clearSavedRun();
+    if (_saveHint != nullptr)
+    {
+        _saveHint->setString("存档无法读取：" + error);
+    }
+    if (auto* item = dynamic_cast<MenuItem*>(sender))
+    {
+        item->setEnabled(false);
+    }
 }
 
 void MainMenuScene::onStartGame(Ref* sender)
