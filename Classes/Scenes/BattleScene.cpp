@@ -16,6 +16,7 @@
 #include "UI/TopBar.h"
 #include "UI/RelicBar.h"
 #include "UI/DisplaySettings.h"
+#include "UI/RunStats.h"
 #include "UI/Tooltip.h"
 #include "UI/Theme.h"
 
@@ -141,6 +142,7 @@ void BattleScene::setupBattle()
     }
 
     _battle->start();
+    RunStats::addBattle();   // 统计：本局第几场战斗
 }
 
 // ---------------------------------------------------------------------------
@@ -810,7 +812,7 @@ void BattleScene::refreshStats()
             GameManager::getInstance().clearSavedRun();   // 全员阵亡：本局结束，删除续玩存档
             this->runAction(Sequence::create(
                 DelayTime::create(2.0f),
-                CallFunc::create([]() { SceneRouter::goTo(GameState::MENU); }),
+                CallFunc::create([]() { SceneRouter::goTo(GameState::GAME_OVER); }),
                 nullptr));
         }
     }
@@ -1940,6 +1942,20 @@ void BattleScene::playSelected(int targetIndex)
         showTip("这张牌现在打不出去");
     }
 
+    // 统计：出牌打死的敌人
+    {
+        const auto& enemiesNow = _battle->enemies();
+        int killed = 0;
+        for (std::size_t i = 0; i < enemiesNow.size() && i < enemyHpBefore.size(); ++i)
+        {
+            if (enemyHpBefore[i] > 0 && enemiesNow[i].hp <= 0)
+            {
+                ++killed;
+            }
+        }
+        RunStats::addKill(killed);
+    }
+
     // 受击反馈：逐个敌人比较血量，掉血的才播
     float hitDelay = 0.0f;
     const auto& enemies = _battle->enemies();
@@ -2124,7 +2140,26 @@ void BattleScene::onEndTurn(Ref* sender)
     const int playerHpBefore    = _battle->localCharacter().hp;
     const int playerBlockBefore = _battle->localCharacter().block;
 
+    // 统计：敌人回合里被打死的（中毒等）
+    int aliveBefore = 0;
+    for (const auto& e : _battle->enemies())
+    {
+        if (e.alive()) ++aliveBefore;
+    }
+
     _battle->endTurn();
+
+    {
+        int aliveAfter = 0;
+        for (const auto& e : _battle->enemies())
+        {
+            if (e.alive()) ++aliveAfter;
+        }
+        if (aliveBefore > aliveAfter)
+        {
+            RunStats::addKill(aliveBefore - aliveAfter);
+        }
+    }
 
     // 收集"敌人打玩家"的事件（按发生顺序，即敌人从左到右）
     std::vector<BattleEvent> hits;

@@ -34,12 +34,21 @@ private:
     void setDisplayMode(bool fullscreen);
     void refreshSettingsButtons();
 
+    // ---- 新游戏确认弹框（有存档时提醒会覆盖进度）----
+    void buildNewGameDialog();
+    void showNewGameConfirm();
+    void hideNewGameConfirm();
+
     cocos2d::Label* _saveHint     = nullptr;
     cocos2d::Node* _settingsPanel = nullptr;
     cocos2d::Menu* _settingsMenu  = nullptr;
     cocos2d::Label* _windowLabel  = nullptr;
     cocos2d::Label* _fullLabel    = nullptr;
     cocos2d::EventListenerTouchOneByOne* _settingsMask = nullptr;
+
+    cocos2d::Node* _newGameDialog = nullptr;
+    cocos2d::Menu* _newGameMenu   = nullptr;
+    cocos2d::EventListenerTouchOneByOne* _newGameMask = nullptr;
 };
 
 #endif // _MAIN_MENU_SCENE_H_

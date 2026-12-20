@@ -6,6 +6,7 @@
 #include "Scenes/MapScene.h"
 #include "Scenes/BattleScene.h"
 #include "Scenes/RewardScene.h"
+#include "Scenes/Gameover.h"
 
 USING_NS_CC;
 
@@ -27,6 +28,9 @@ Scene* SceneRouter::create(GameState state)
 
     case GameState::REWARD:
         return RewardScene::createScene();
+
+    case GameState::GAME_OVER:
+        return GameoverScene::createScene();
 
     // TODO(UI): 选角 / 地图 / 结算 / 联机大厅做好后，在这里各加一行
     case GameState::MENU:

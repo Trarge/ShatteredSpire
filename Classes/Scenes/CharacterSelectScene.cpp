@@ -7,6 +7,7 @@
 #include "Core/GameManager.h"
 #include "Relic/RelicDatabase.h"
 #include "Scenes/SceneRouter.h"
+#include "UI/RunStats.h"
 #include "UI/Theme.h"
 
 USING_NS_CC;
@@ -314,6 +315,7 @@ void CharacterSelectScene::onContinue(Ref* sender)
     }
 
     // 选完角色 -> 进入冒险地图
+    RunStats::reset();   // 新一局，统计清零
     SceneRouter::goTo(GameState::MAP);
 }
 
