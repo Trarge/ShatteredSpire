@@ -111,6 +111,7 @@ bool MainMenuScene::init()
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, this);
 
     buildSettingsPanel();
+    buildNewGameDialog();
 
     return true;
 }
@@ -240,9 +241,108 @@ void MainMenuScene::onContinueGame(Ref* sender)
     }
 }
 
+void MainMenuScene::buildNewGameDialog()
+{
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    _newGameDialog = Node::create();
+    this->addChild(_newGameDialog, 55);   // z 比设置面板(50)高
+
+    // 半透明遮罩：挡住背后的按钮并吞掉点击
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 190), 2400, 2400);
+    mask->setPosition(-720, -880);
+    _newGameDialog->addChild(mask, 0);
+
+    auto maskListener = EventListenerTouchOneByOne::create();
+    maskListener->setSwallowTouches(true);
+    maskListener->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
+    _newGameMask = maskListener;
+
+    // 面板
+    auto panel = LayerColor::create(Color4B(Theme::panel()), 460, 240);
+    panel->setPosition(origin.x + 250.0f, origin.y + 200.0f);
+    _newGameDialog->addChild(panel, 1);
+
+    auto border = DrawNode::create();
+    border->drawRect(Vec2(origin.x + 250.0f, origin.y + 200.0f),
+                     Vec2(origin.x + 710.0f, origin.y + 440.0f),
+                     Color4F(Color3B(96, 90, 78)));
+    _newGameDialog->addChild(border, 2);
+
+    auto title = Label::createWithSystemFont("开始新游戏？", Theme::font(), 26);
+    title->setColor(Theme::gold());
+    title->setPosition(origin.x + 480.0f, origin.y + 402.0f);
+    _newGameDialog->addChild(title, 3);
+
+    auto body = Label::createWithSystemFont("当前有未完成的进度，\n开始新游戏会放弃它。",
+                                            Theme::font(), 18);
+    body->setColor(Theme::text());
+    body->setPosition(origin.x + 480.0f, origin.y + 330.0f);
+    _newGameDialog->addChild(body, 3);
+
+    // 确认：删存档 -> 关弹框 -> 进选角
+    auto okLabel = Label::createWithSystemFont("放弃进度，开始新游戏", Theme::font(), 20);
+    okLabel->setColor(Theme::hp());          // 危险操作用红色
+    auto okItem = MenuItemLabel::create(okLabel, [this](Ref*) {
+        GameManager::getInstance().clearSavedRun();
+        hideNewGameConfirm();
+        SceneRouter::goTo(GameState::CHARACTER);
+    });
+
+    auto cancelLabel = Label::createWithSystemFont("取消", Theme::font(), 20);
+    cancelLabel->setColor(Theme::text());
+    auto cancelItem = MenuItemLabel::create(cancelLabel, [this](Ref*) {
+        hideNewGameConfirm();
+    });
+
+    _newGameMenu = Menu::create(okItem, cancelItem, nullptr);
+    _newGameMenu->setPosition(Vec2::ZERO);
+    okItem->setPosition(origin.x + 370.0f, origin.y + 252.0f);
+    cancelItem->setPosition(origin.x + 590.0f, origin.y + 252.0f);
+    _newGameDialog->addChild(_newGameMenu, 3);
+
+    // 初始隐藏：可见性、菜单、遮罩监听三样一起关
+    _newGameDialog->setVisible(false);
+    _newGameMenu->setEnabled(false);
+    _newGameMask->setEnabled(false);
+}
+
+void MainMenuScene::showNewGameConfirm()
+{
+    if (_newGameDialog == nullptr)
+    {
+        return;
+    }
+
+    _newGameDialog->setVisible(true);
+    _newGameMenu->setEnabled(true);
+    _newGameMask->setEnabled(true);
+}
+
+void MainMenuScene::hideNewGameConfirm()
+{
+    if (_newGameDialog == nullptr)
+    {
+        return;
+    }
+
+    _newGameDialog->setVisible(false);
+    _newGameMenu->setEnabled(false);
+    _newGameMask->setEnabled(false);
+}
+
 void MainMenuScene::onStartGame(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
+
+    // 有存档：先问一句，别直接把人家进度冲掉
+    if (GameManager::getInstance().hasSavedRun())
+    {
+        showNewGameConfirm();
+        return;
+    }
+
     SceneRouter::goTo(GameState::CHARACTER);
 }
 
@@ -261,6 +361,16 @@ void MainMenuScene::onQuit(Ref* sender)
 void MainMenuScene::onKeyPressed(EventKeyboard::KeyCode keyCode, Event* event)
 {
     CC_UNUSED_PARAM(event);
+
+    // 新游戏确认框开着时，只响应 Esc
+    if (_newGameDialog != nullptr && _newGameDialog->isVisible())
+    {
+        if (keyCode == EventKeyboard::KeyCode::KEY_ESCAPE)
+        {
+            hideNewGameConfirm();
+        }
+        return;
+    }
 
     if (keyCode == EventKeyboard::KeyCode::KEY_SPACE ||
         keyCode == EventKeyboard::KeyCode::KEY_ENTER ||
