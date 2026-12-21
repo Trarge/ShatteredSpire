@@ -1,5 +1,7 @@
 #include "UI/RelicBar.h"
 
+#include <algorithm>
+
 #include "Relic/RelicDatabase.h"
 #include "UI/Theme.h"
 
@@ -7,8 +9,8 @@ USING_NS_CC;
 
 namespace
 {
-    const float kIconSize = 30.0f;   // 图标边长
-    const float kIconGap  = 36.0f;   // 图标间距
+    const float kIconSize = 34.0f;   // 图标边长
+    const float kIconGap  = 40.0f;   // 图标间距
 }
 
 RelicBar* RelicBar::create()
@@ -140,28 +142,54 @@ void RelicBar::rebuild()
 
     for (int i = 0; i < count; ++i)
     {
+        const RelicInstance& relic = _relics[static_cast<std::size_t>(i)];
         const float x = half + kIconGap * static_cast<float>(i);
 
-        // 白色方块占位：之后换成遗物贴图
-        auto icon = DrawNode::create();
-        icon->setPosition(Vec2(x, half));
-        icon->drawSolidRect(Vec2(-half, -half), Vec2(half, half),
-                            Color4F(Color3B(236, 234, 228)));
-        icon->drawRect(Vec2(-half, -half), Vec2(half, half),
-                       Color4F(Color3B(120, 112, 96)));
+        auto slot = Node::create();
+        slot->setPosition(Vec2(x, half));
 
-        // 有计数（counter）的遗物在右下角标数字
-        if (_relics[static_cast<std::size_t>(i)].counter > 0)
+        Sprite* sprite = Sprite::create("ui/relics/" + relic.defId + ".png");
+        if (sprite != nullptr)
         {
-            auto num = Label::createWithSystemFont(
-                std::to_string(_relics[static_cast<std::size_t>(i)].counter),
-                Theme::font(), 13);
-            num->setColor(Color3B(40, 36, 30));
-            num->setAnchorPoint(Vec2(1.0f, 0.0f));
-            num->setPosition(Vec2(half - 2.0f, -half + 1.0f));
-            icon->addChild(num);
+            const Size texSize = sprite->getContentSize();
+            const float maxSide = std::max(texSize.width, texSize.height);
+            if (maxSide > 0.0f)
+            {
+                sprite->setScale(kIconSize / maxSide);
+            }
+            slot->addChild(sprite, 0);
+        }
+        else
+        {
+            // 找不到对应贴图时的兜底：保留浅色方块占位
+            auto fallback = DrawNode::create();
+            fallback->drawSolidRect(Vec2(-half, -half), Vec2(half, half),
+                                    Color4F(Color3B(236, 234, 228)));
+            fallback->drawRect(Vec2(-half, -half), Vec2(half, half),
+                               Color4F(Color3B(120, 112, 96)));
+            slot->addChild(fallback, 0);
         }
 
-        _iconLayer->addChild(icon, i);
+        // 有计数（counter）的遗物在右下角标数字
+        if (relic.counter > 0)
+        {
+            auto num = Label::createWithSystemFont(
+                std::to_string(relic.counter),
+                Theme::font(), 14);
+            if (sprite != nullptr)
+            {
+                num->setColor(Color3B(255, 245, 215));
+                num->enableOutline(Color4B(0, 0, 0, 235), 2);
+            }
+            else
+            {
+                num->setColor(Color3B(40, 36, 30));
+            }
+            num->setAnchorPoint(Vec2(1.0f, 0.0f));
+            num->setPosition(Vec2(half, -half));
+            slot->addChild(num, 1);
+        }
+
+        _iconLayer->addChild(slot, i);
     }
 }
