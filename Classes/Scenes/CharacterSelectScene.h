@@ -45,10 +45,8 @@ private:
 
     // ---- 联机 ----
     void sendSelection(const std::string& characterId);
-    void sendLanPayload(const std::string& payloadJson);
-    void processNetworkEvents();
+    void processNetworkState();
     void refreshMultiplayerPanel();
-    void tryStartLanRun();
 
     std::vector<std::string> _ids;          // 可选角色 id（顺序 = 按钮顺序）
     int _selected = -1;
@@ -67,9 +65,7 @@ private:
 
     // ---- 联机 ----
     bool _multiplayer = false;
-    bool _lanStarted = false;
     network::LanSession* _lanSession = nullptr;
-    std::vector<bool> _lanReady;   // 联机：每个槽位在选角界面是否已准备
 
     cocos2d::MenuItemLabel* _continueItem = nullptr;
     cocos2d::MenuItemLabel* _readyItem = nullptr;

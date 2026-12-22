@@ -114,7 +114,7 @@ void GameoverScene::buildStats()
         return;
     }
 
-    const auto& me = run.local();
+    const auto& me = GameManager::getInstance().localRunPlayer();
 
     struct StatRow
     {

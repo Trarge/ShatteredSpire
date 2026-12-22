@@ -5,6 +5,7 @@
 #include <string>
 
 class TopBar;
+struct MapNodeOutcome;
 
 /**
  * @brief 冒险地图界面。
@@ -22,14 +23,17 @@ public:
     static cocos2d::Scene* createScene();
 
     virtual bool init() override;
+    virtual void update(float dt) override;
 
     CREATE_FUNC(MapScene);
 
 private:
     void buildBackground();
     void buildTopBar();
+    void refreshTopBarValues();
     void refreshMap();
     void enterNode(int nodeId);
+    void applyMapOutcome(const MapNodeOutcome& outcome);
     void showToast(const std::string& text);
 
     cocos2d::Vec2 nodePosition(int row, int col) const;

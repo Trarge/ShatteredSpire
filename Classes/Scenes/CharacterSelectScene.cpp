@@ -6,13 +6,11 @@
 #include "Character/CharacterDatabase.h"
 #include "Core/GameManager.h"
 #include "Network/LanSession.h"
+#include "Network/NetworkBattleBridge.h"
 #include "Relic/RelicDatabase.h"
 #include "Scenes/SceneRouter.h"
 #include "UI/RunStats.h"
 #include "UI/Theme.h"
-#include "json/document.h"
-#include "json/stringbuffer.h"
-#include "json/writer.h"
 
 USING_NS_CC;
 
@@ -61,7 +59,6 @@ bool CharacterSelectScene::init()
     buildBottomBar();
     if (_multiplayer)
     {
-        _lanReady.assign(static_cast<std::size_t>(gm.characterSelect().playerCount()), false);
         buildMultiplayerPanel();
         scheduleUpdate();
     }
@@ -83,8 +80,7 @@ void CharacterSelectScene::update(float dt)
         return;
     }
 
-    processNetworkEvents();
-    tryStartLanRun();
+    processNetworkState();
 }
 
 void CharacterSelectScene::buildBackground()
@@ -281,12 +277,18 @@ void CharacterSelectScene::refreshMultiplayerPanel()
 
     const auto& room = _lanSession->room();
     const auto& sel = GameManager::getInstance().characterSelect();
+    const auto& slots = GameManager::getInstance().networkBattleBridge().characterSlots();
     const int localSlot = sel.localIndex();
 
     float y = 0.0f;
     for (std::size_t i = 0; i < room.players.size(); ++i)
     {
         const auto& player = room.players[i];
+        network::NetworkBattleBridge::CharacterSlot netSlot;
+        if (i < slots.size())
+        {
+            netSlot = slots[i];
+        }
         const bool isLocal = (static_cast<int>(i) == localSlot);
 
         auto nameLabel = Label::createWithSystemFont(
@@ -296,7 +298,7 @@ void CharacterSelectScene::refreshMultiplayerPanel()
         nameLabel->setPosition(0.0f, y);
         _teamLayer->addChild(nameLabel, 1);
 
-        const std::string& cid = sel.selectionOf(static_cast<int>(i));
+        const std::string& cid = netSlot.characterId;
         std::string cname = "未选择";
         if (!cid.empty())
         {
@@ -311,9 +313,9 @@ void CharacterSelectScene::refreshMultiplayerPanel()
         _teamLayer->addChild(charLabel, 1);
 
         auto readyLabel = Label::createWithSystemFont(
-            (i < _lanReady.size() && _lanReady[i]) ? "已准备" : "未准备",
+            netSlot.ready ? "已准备" : "未准备",
             Theme::font(), 16);
-        readyLabel->setColor((i < _lanReady.size() && _lanReady[i])
+        readyLabel->setColor(netSlot.ready
                                  ? Color3B(140, 220, 130) : Theme::dim());
         readyLabel->setAnchorPoint(Vec2(1.0f, 0.5f));
         readyLabel->setPosition(240.0f, y);
@@ -324,9 +326,7 @@ void CharacterSelectScene::refreshMultiplayerPanel()
 
     if (_readyLabel != nullptr)
     {
-        const int localSlot = sel.localIndex();
-        const bool ready = (localSlot >= 0 && localSlot < static_cast<int>(_lanReady.size()))
-            && _lanReady[static_cast<std::size_t>(localSlot)];
+        const bool ready = GameManager::getInstance().networkBattleBridge().localReady();
         _readyLabel->setString(ready ? "取消准备" : "准备");
     }
 }
@@ -337,42 +337,10 @@ void CharacterSelectScene::sendSelection(const std::string& characterId)
     {
         return;
     }
-
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-    writer.StartObject();
-    writer.Key("action");
-    writer.String("SELECT_CHARACTER");
-    writer.Key("slot");
-    writer.Int(GameManager::getInstance().characterSelect().localIndex());
-    writer.Key("characterId");
-    writer.String(characterId.c_str());
-    writer.EndObject();
-
-    network::NetworkMessage message;
-    message.type = network::MessageType::GAME_MESSAGE;
-    message.payloadJson = buffer.GetString();
-
-    std::string error;
-    _lanSession->sendGameMessage(message, error);
+    GameManager::getInstance().networkBattleBridge().selectCharacter(*_lanSession, characterId);
 }
 
-void CharacterSelectScene::sendLanPayload(const std::string& payloadJson)
-{
-    if (!_multiplayer || _lanSession == nullptr)
-    {
-        return;
-    }
-
-    network::NetworkMessage message;
-    message.type = network::MessageType::GAME_MESSAGE;
-    message.payloadJson = payloadJson;
-
-    std::string error;
-    _lanSession->sendGameMessage(message, error);
-}
-
-void CharacterSelectScene::processNetworkEvents()
+void CharacterSelectScene::processNetworkState()
 {
     if (!_multiplayer || _lanSession == nullptr)
     {
@@ -380,121 +348,42 @@ void CharacterSelectScene::processNetworkEvents()
     }
 
     auto& gm = GameManager::getInstance();
-    auto& sel = gm.characterSelect();
+    auto& bridge = gm.networkBattleBridge();
+    auto& selection = gm.characterSelect();
+    bridge.pollCharacterSelection(*_lanSession);
 
-    for (const auto& event : _lanSession->takeEvents())
+    const auto& slots = bridge.characterSlots();
+    for (std::size_t i = 0; i < slots.size() && static_cast<int>(i) < selection.playerCount(); ++i)
     {
-        if (event.type == network::NetworkEventType::GAME_MESSAGE)
+        const std::string& id = slots[i].characterId;
+        if (id.empty())
         {
-            rapidjson::Document doc;
-            doc.Parse(event.message.payloadJson.c_str());
-            if (doc.HasParseError() || !doc.IsObject())
-            {
-                continue;
-            }
-
-            const auto actionIt = doc.FindMember("action");
-            if (actionIt == doc.MemberEnd() || !actionIt->value.IsString())
-            {
-                continue;
-            }
-
-            const std::string action(actionIt->value.GetString());
-            if (action == "SELECT_CHARACTER")
-            {
-                const auto slotIt = doc.FindMember("slot");
-                const auto charIt = doc.FindMember("characterId");
-                if (slotIt == doc.MemberEnd() || !slotIt->value.IsInt()
-                    || charIt == doc.MemberEnd() || !charIt->value.IsString())
-                {
-                    continue;
-                }
-
-                const int slot = slotIt->value.GetInt();
-                if (slot >= 0 && slot < sel.playerCount())
-                {
-                    sel.setSelection(slot, charIt->value.GetString());
-                }
-
-                // 房主把客户端的选角转发给其他客户端（服务器只把客户端消息发给房主）
-                if (_lanSession->localPlayerId() == 0 && event.message.senderPlayerId != 0)
-                {
-                    std::string error;
-                    _lanSession->sendGameMessage(event.message, error);
-                }
-            }
-            else if (action == "CHARACTER_READY")
-            {
-                const auto slotIt = doc.FindMember("slot");
-                const auto readyIt = doc.FindMember("ready");
-                if (slotIt == doc.MemberEnd() || !slotIt->value.IsInt()
-                    || readyIt == doc.MemberEnd() || !readyIt->value.IsBool())
-                {
-                    continue;
-                }
-
-                const int slot = slotIt->value.GetInt();
-                if (slot >= 0 && slot < static_cast<int>(_lanReady.size()))
-                {
-                    _lanReady[static_cast<std::size_t>(slot)] = readyIt->value.GetBool();
-                }
-
-                if (_lanSession->localPlayerId() == 0 && event.message.senderPlayerId != 0)
-                {
-                    std::string error;
-                    _lanSession->sendGameMessage(event.message, error);
-                }
-            }
+            selection.clearSelection(static_cast<int>(i));
         }
-        else if (event.type == network::NetworkEventType::CONNECTION_LOST
-                 || event.type == network::NetworkEventType::NETWORK_ERROR)
+        else
         {
-            if (_statusLabel != nullptr)
-            {
-                _statusLabel->setString(
-                    event.type == network::NetworkEventType::CONNECTION_LOST
-                        ? "连接已断开" : event.detail);
-                _statusLabel->setColor(Color3B(255, 120, 120));
-            }
+            selection.setSelection(static_cast<int>(i), id);
         }
     }
 
+    std::string notice;
+    if (bridge.takeNotice(notice) && _statusLabel != nullptr)
+    {
+        _statusLabel->setString(notice);
+        _statusLabel->setColor(bridge.lastError().empty() ? Theme::dim() : Color3B(255, 120, 120));
+    }
     refreshMultiplayerPanel();
-}
 
-void CharacterSelectScene::tryStartLanRun()
-{
-    if (_lanStarted || !_multiplayer || _lanSession == nullptr)
+    std::uint32_t seed = 0;
+    std::vector<std::string> characters;
+    if (bridge.takeRunStart(seed, characters))
     {
-        return;
-    }
-
-    auto& gm = GameManager::getInstance();
-    const auto& room = _lanSession->room();
-    if (room.players.empty() || !gm.characterSelect().isComplete())
-    {
-        return;
-    }
-
-    for (const auto& ready : _lanReady)
-    {
-        if (!ready)
+        if (gm.startRunWithCharacterIds(seed, characters))
         {
-            return;
+            RunStats::reset();
+            SceneRouter::goTo(GameState::MAP);
         }
     }
-
-    _lanStarted = true;
-
-    const std::uint32_t seed = _lanSession->startConfig().seed;
-    if (!gm.confirmCharacterSelection(seed))
-    {
-        _lanStarted = false;
-        return;
-    }
-
-    RunStats::reset();
-    SceneRouter::goTo(GameState::MAP);
 }
 
 void CharacterSelectScene::selectCharacter(int index)
@@ -634,29 +523,8 @@ void CharacterSelectScene::onReady(Ref* sender)
     {
         return;
     }
-
-    // 房间在开始后就不能再 setReady 了，选角界面的准备状态改用 GAME_MESSAGE 同步
-    const int slot = GameManager::getInstance().characterSelect().localIndex();
-    if (slot < 0 || slot >= static_cast<int>(_lanReady.size()))
-    {
-        return;
-    }
-
-    const bool ready = !_lanReady[static_cast<std::size_t>(slot)];
-    _lanReady[static_cast<std::size_t>(slot)] = ready;
-
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-    writer.StartObject();
-    writer.Key("action");
-    writer.String("CHARACTER_READY");
-    writer.Key("slot");
-    writer.Int(slot);
-    writer.Key("ready");
-    writer.Bool(ready);
-    writer.EndObject();
-
-    sendLanPayload(buffer.GetString());
+    auto& bridge = GameManager::getInstance().networkBattleBridge();
+    bridge.setCharacterReady(*_lanSession, !bridge.localReady());
     refreshMultiplayerPanel();
 }
 

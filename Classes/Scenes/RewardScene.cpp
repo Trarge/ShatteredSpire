@@ -5,6 +5,8 @@
 #include "Card/CardDatabase.h"
 #include "Core/GameManager.h"
 #include "Map/Map.h"
+#include "Network/LanSession.h"
+#include "Network/NetworkBattleBridge.h"
 #include "Relic/RelicDatabase.h"
 #include "Scenes/SceneRouter.h"
 #include "UI/CardView.h"
@@ -36,6 +38,17 @@ bool RewardScene::init()
     }
 
     buildBackground();
+    {
+        auto& gm = GameManager::getInstance();
+        auto& bridge = gm.networkBattleBridge();
+        _networkReward = bridge.active();
+        _lanSession = &gm.lanSession();
+        if (_networkReward)
+        {
+            bridge.enterRewardScene(*_lanSession);
+            scheduleUpdate();
+        }
+    }
     collectRewards();
 
     _listLayer = Node::create();
@@ -60,6 +73,21 @@ bool RewardScene::init()
     this->addChild(_hint, 6);
 
     return true;
+}
+
+void RewardScene::update(float dt)
+{
+    CC_UNUSED_PARAM(dt);
+    if (!_networkReward || _lanSession == nullptr) return;
+    auto& gm = GameManager::getInstance();
+    auto& bridge = gm.networkBattleBridge();
+    bridge.pollReward(*_lanSession, gm.getRunState());
+    bridge.takeRunStateRefresh();
+    std::string notice;
+    if (bridge.takeNotice(notice) && _hint != nullptr)
+    {
+        _hint->setString(notice);
+    }
 }
 
 void RewardScene::buildBackground()
@@ -237,7 +265,7 @@ void RewardScene::openCardPicker()
         return;
     }
 
-    const auto& pool = CardDatabase::instance().idsOfPool(run.local().characterId);
+    const auto& pool = CardDatabase::instance().idsOfPool(gm.localRunPlayer().characterId);
     if (pool.empty())
     {
         return;
@@ -307,8 +335,22 @@ void RewardScene::openCardPicker()
             return;
         }
 
-        auto& state = GameManager::getInstance().getRunState();
-        state.local().deck.push_back(_offered[static_cast<std::size_t>(_selected)]);
+        auto& gm = GameManager::getInstance();
+        if (_networkReward && _lanSession != nullptr)
+        {
+            const auto& chosen = _offered[static_cast<std::size_t>(_selected)];
+            const auto result = gm.networkBattleBridge().chooseRewardCard(
+                *_lanSession, gm.getRunState(), chosen.defId, chosen.upgraded);
+            if (result == network::NetworkBattleBridge::CommandResult::REJECTED)
+            {
+                return;
+            }
+        }
+        else
+        {
+            gm.localRunPlayer().deck.push_back(
+                _offered[static_cast<std::size_t>(_selected)]);
+        }
 
         for (auto& row : _rows)
         {

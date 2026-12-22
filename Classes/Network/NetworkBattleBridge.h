@@ -3,26 +3,185 @@
 // ============================================================================
 // NetworkBattleBridge.h
 //
-// 文件职责：
-//   在Node转发的JSON GAME_MESSAGE和C++ Battle之间转换。
+// 把 GAME_MESSAGE/GAME_MESSAGE_TO 中的 JSON 与联机流程连接起来。
 //
-// 房主方向：
-//   JSON GAME_MESSAGE -> CombatCommand
-//   -> LanServer验证 -> Battle执行
-//   -> 公开BattleSnapshot + 每名玩家PrivateHandSnapshot
+// 职责：
+//   1. 角色选择：成员只提交自己的选择；房主保存全队状态并广播。
+//   2. 地图：只有房主执行 RunState::enterMapNode，并同步最新 RunState。
+//   3. 战斗：成员只发送 PLAY_CARD / END_TURN；房主调用 Battle 执行，
+//      再广播事件、公开快照和 RunState。
+//   4. 成员只应用房主快照，不自行结算卡牌，避免两套规则结果分叉。
 //
-// 客户端方向：
-//   JSON GAME_MESSAGE -> 只读战斗镜像 -> UI/动画事件
-//
-// 必须与战斗负责人约定：
-//   1. CombatCommand字段和actionSequence防重复。
-//   2. BattleSnapshot公开字段。
-//   3. 每名玩家自己的手牌字段。
-//   4. 当前行动玩家和多人回合顺序。
-//   5. CPU只有一个，按cpuStatMultiplier放大数值。
-//
-// 约束：
-//   Node服务器只转发，不解释卡牌效果。
-//   客户端不能执行权威卡牌效果。
-//   其他玩家不能看到具体手牌。
+// 所有玩家手牌本来就是公开信息，所以快照包含每名玩家的手牌。
+// GAME_MESSAGE_TO 继续用于向单个玩家返回 ACTION_REJECTED。
 // ============================================================================
+
+#include "Battle/Battle.h"
+#include "Network/NetworkTypes.h"
+
+#include "json/document.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace network {
+
+class LanSession;
+
+class NetworkBattleBridge final
+{
+public:
+    enum class Stage
+    {
+        NONE,
+        CHARACTER_SELECT,
+        MAP,
+        REWARD,
+        BATTLE
+    };
+
+    enum class CommandResult
+    {
+        EXECUTED,   // 房主已执行
+        SUBMITTED,  // 普通成员已发送，等待房主结果
+        REJECTED
+    };
+
+    struct CharacterSlot
+    {
+        std::uint8_t playerId = kInvalidPlayerId;
+        std::string name;
+        std::string characterId;
+        bool ready = false;
+    };
+
+    NetworkBattleBridge() = default;
+
+    void reset();
+
+    // 大厅收到 START 后调用；槽位顺序来自大厅的 room.players。
+    void beginCharacterSelection(LanSession& session, int playerCount);
+
+    void pollCharacterSelection(LanSession& session);
+    void enterMapScene(LanSession& session, RunState& run);
+    void pollMap(LanSession& session, RunState& run);
+    void enterRewardScene(LanSession& session);
+    void pollReward(LanSession& session, RunState& run);
+    void pollBattle(LanSession& session, RunState& run, Battle& battle);
+
+    CommandResult selectCharacter(LanSession& session, const std::string& characterId);
+    CommandResult setCharacterReady(LanSession& session, bool ready);
+    bool takeRunStart(std::uint32_t& seed, std::vector<std::string>& characters);
+
+    // 房主会真正选节点；成员只发送请求，返回值不表示节点已经执行。
+    bool requestMapNode(LanSession& session, RunState& run, int nodeId);
+    bool takeMapOutcome(MapNodeOutcome& outcome);
+    bool takeRunStateRefresh();
+
+    CommandResult chooseRewardCard(LanSession& session,
+                                   RunState& run,
+                                   const std::string& cardId,
+                                   bool upgraded);
+
+    CommandResult requestPlayCard(LanSession& session,
+                                  RunState& run,
+                                  Battle& battle,
+                                  int handIndex,
+                                  int targetIndex);
+    CommandResult requestEndTurn(LanSession& session,
+                                 RunState& run,
+                                 Battle& battle);
+
+    bool takeBattleRefresh();
+    std::vector<BattleEvent> takeVisualEvents();
+    bool takeNotice(std::string& notice);
+
+    bool active() const { return _stage != Stage::NONE; }
+    bool isHost() const { return _localPlayerId == 0; }
+    Stage stage() const { return _stage; }
+    std::uint8_t localPlayerId() const { return _localPlayerId; }
+    int localSlot() const { return _localSlot; }
+    bool battleReady() const { return isHost() || _battleReady; }
+    bool waitingForResult() const { return _waitingForResult; }
+    const std::string& lastError() const { return _lastError; }
+    const std::vector<CharacterSlot>& characterSlots() const { return _characterSlots; }
+    bool localReady() const;
+    std::string localCharacterId() const;
+
+private:
+    void handleGameMessage(LanSession& session,
+                           const NetworkMessage& message,
+                           RunState* run,
+                           Battle* battle);
+    void handleCharacterMessage(LanSession& session,
+                                const rapidjson::Value& root,
+                                const NetworkMessage& message);
+    void handleMapMessage(LanSession& session,
+                          const NetworkMessage& message,
+                          const rapidjson::Value& root,
+                          RunState& run);
+    void handleBattleMessage(LanSession& session,
+                             const rapidjson::Value& root,
+                             RunState& run,
+                             Battle* battle,
+                             const NetworkMessage& message);
+
+    int slotOfPlayer(std::uint8_t playerId) const;
+    std::uint8_t playerOfSlot(int slot) const;
+    CharacterSlot* localSlotState();
+    const CharacterSlot* localSlotState() const;
+
+    bool sendPayload(LanSession& session, const std::string& payload);
+    bool sendToPlayer(LanSession& session,
+                      std::uint8_t playerId,
+                      const std::string& payload);
+    void broadcastCharacterState(LanSession& session);
+    void broadcastRunState(LanSession& session,
+                           const RunState& run,
+                           const MapNodeOutcome* outcome = nullptr,
+                           const char* reason = "RUN_SYNC");
+    void broadcastBattleState(LanSession& session,
+                              const RunState& run,
+                              Battle& battle,
+                              const char* action,
+                              std::uint32_t sequence = 0,
+                              const std::vector<BattleEvent>* events = nullptr);
+    void rejectCommand(LanSession& session,
+                       std::uint8_t playerId,
+                       const char* action,
+                       std::uint32_t sequence,
+                       const char* reason);
+    void tryCompleteCharacterSelection(LanSession& session);
+    void setNotice(const std::string& message);
+
+    Stage _stage = Stage::NONE;
+    std::uint8_t _localPlayerId = kInvalidPlayerId;
+    int _localSlot = 0;
+    bool _hostCharacterStateSent = false;
+    bool _hostMapStateSent = false;
+    bool _battleAnnounced = false;
+    bool _battleReady = false;
+    bool _waitingForResult = false;
+    bool _runStartPending = false;
+    bool _mapOutcomePending = false;
+    bool _runStateDirty = false;
+    bool _battleDirty = false;
+
+    std::uint32_t _runSeed = 0;
+    std::vector<std::string> _runCharacters;
+    std::vector<CharacterSlot> _characterSlots;
+    MapNodeOutcome _pendingMapOutcome;
+
+    std::uint32_t _nextSequence = 1;
+    std::uint32_t _lastAcceptedSequence[kMaxPlayers] = {};
+    std::uint32_t _lastSubmittedSequence = 0;
+    bool _rewardPicked[kMaxPlayers] = {};
+
+    std::vector<NetworkMessage> _deferredMessages;
+    std::vector<BattleEvent> _visualEvents;
+    std::string _notice;
+    std::string _lastError;
+};
+
+} // namespace network

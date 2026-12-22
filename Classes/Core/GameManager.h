@@ -16,6 +16,7 @@
 #include "Core/RunSave.h"
 #include "Relic/RelicDatabase.h"
 #include "Network/LanSession.h"
+#include "Network/NetworkBattleBridge.h"
 
 #include <cstdint>
 #include <vector>
@@ -36,6 +37,7 @@ private:
     Rng rng;
     CharacterSelect _characterSelect;   // 角色选择状态（UI 只读/写入，不自己做规则）
     network::LanSession _lanSession;
+    network::NetworkBattleBridge _networkBattleBridge;
 
     // 初始化进入菜单
     GameManager() : currentState(GameState::MENU) {}
@@ -124,6 +126,15 @@ public:
         auto& db = CharacterDatabase::instance();
         if (!db.isLoaded()) db.load("data/characters/index.json");
         _characterSelect.reset(playerCount, localIndex, /*allowDuplicates=*/true);
+        if (_lanSession.state() == network::SessionState::IN_GAME
+            && _lanSession.hasStartConfig())
+        {
+            _networkBattleBridge.beginCharacterSelection(_lanSession, playerCount);
+        }
+        else
+        {
+            _networkBattleBridge.reset();
+        }
         currentState = GameState::CHARACTER;
     }
 
@@ -207,6 +218,7 @@ public:
         runState = RunState();
         currentState = GameState::MENU;
         _lanSession.disconnect();
+        _networkBattleBridge.reset();
     }
 
     RunState& getRunState() {
@@ -215,6 +227,21 @@ public:
 
     const RunState& getRunState() const {
         return runState;
+    }
+
+    // 联机时 RunState::players 的下标就是角色选择槽位，不能总看成 0 号玩家。
+    std::size_t localPlayerIndex() const {
+        const int slot = _characterSelect.localIndex();
+        return (slot >= 0 && static_cast<std::size_t>(slot) < runState.players.size())
+            ? static_cast<std::size_t>(slot) : 0;
+    }
+
+    PlayerRunState& localRunPlayer() {
+        return runState.at(localPlayerIndex());
+    }
+
+    const PlayerRunState& localRunPlayer() const {
+        return runState.at(localPlayerIndex());
     }
 
     // 洗牌、奖励、敌人意图都从这里取随机数。
@@ -230,6 +257,16 @@ public:
     const network::LanSession& lanSession() const
     {
         return _lanSession;
+    }
+
+    network::NetworkBattleBridge& networkBattleBridge()
+    {
+        return _networkBattleBridge;
+    }
+
+    const network::NetworkBattleBridge& networkBattleBridge() const
+    {
+        return _networkBattleBridge;
     }
 };
 

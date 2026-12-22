@@ -7,6 +7,8 @@
 #include "Card/CardDatabase.h"
 #include "Core/GameManager.h"
 #include "Enemy/EnemyDatabase.h"
+#include "Network/LanSession.h"
+#include "Network/NetworkBattleBridge.h"
 #include "Scenes/SceneRouter.h"
 #include "UI/CardView.h"
 #include "UI/CharacterView.h"
@@ -68,11 +70,20 @@ bool BattleScene::init()
     bg->setPosition(origin);
     this->addChild(bg, -1);
 
+    auto& gm = GameManager::getInstance();
+    _lanSession = &gm.lanSession();
+    _networkBattle = gm.networkBattleBridge().active()
+        && gm.networkBattleBridge().stage() == network::NetworkBattleBridge::Stage::BATTLE;
+
     setupBattle();   // 先有数据
     buildHud();      // 再画界面
     refreshHud();    // 最后把数据刷上去
 
-    showTurnBanner("你的回合", 0.35f);   // 开场提示
+    if (!_networkBattle
+        || GameManager::getInstance().networkBattleBridge().battleReady())
+    {
+        showTurnBanner("战斗开始", 0.35f);
+    }
 
     auto listener = EventListenerKeyboard::create();
     listener->onKeyPressed = CC_CALLBACK_2(BattleScene::onKeyPressed, this);
@@ -113,7 +124,31 @@ void BattleScene::setupBattle()
 
     // 按当前地图节点生成敌人（精英/Boss 有血量倍率）
     const MapEncounterSpec spec = run.map.buildCurrentEncounter();
-    if (!spec.enemyIds.empty())
+    if (_networkBattle)
+    {
+        // 联机模式固定只有 1 个 CPU；人数倍率同时作用于生命和输出。
+        const std::uint16_t multiplier = std::max<std::uint16_t>(
+            1, gm.lanSession().hasStartConfig()
+                ? gm.lanSession().startConfig().cpuStatMultiplier
+                : gm.lanSession().room().cpuStatMultiplier);
+        const std::string enemyId = spec.enemyIds.empty()
+            ? std::string("cultist") : spec.enemyIds.front();
+        Enemy enemy = EnemyDatabase::instance().spawn(enemyId);
+        if (!enemy.alive())
+        {
+            enemy.defId.clear();
+            enemy.name = "联机测试敌人";
+            enemy.maxHp = 20;
+            enemy.hp = 20;
+        }
+        const float combinedMultiplier =
+            std::max(0.01f, spec.hpMultiplier) * static_cast<float>(multiplier);
+        enemy.maxHp = std::max(1, static_cast<int>(enemy.maxHp * combinedMultiplier));
+        enemy.hp = enemy.maxHp;
+        enemy.damageMultiplier = multiplier;
+        _battle->addEnemy(enemy);
+    }
+    else if (!spec.enemyIds.empty())
     {
         for (const auto& enemyId : spec.enemyIds)
         {
@@ -132,7 +167,7 @@ void BattleScene::setupBattle()
     }
 
     // 兜底：地图没配置（比如从菜单直接进战斗）时至少有一个敌人
-    if (_battle->enemies().empty())
+    if (!_networkBattle && _battle->enemies().empty())
     {
         Enemy enemy = EnemyDatabase::instance().spawn("cultist");
         if (!enemy.alive())
@@ -184,7 +219,7 @@ void BattleScene::buildHud()
 
     // ---- 顶部数据栏：角色名 / 生命 / 金币 / 药水 / 牌组 / 回合 / 菜单 ----
     _topBar = TopBar::create(
-        [this]() { openCardPanel("牌组", GameManager::getInstance().getRunState().local().deck); },
+        [this]() { openCardPanel("牌组", GameManager::getInstance().localRunPlayer().deck); },
         [this]() { showPauseMenu(); });
     _topBar->setPosition(origin.x, origin.y + 592.0f);
     this->addChild(_topBar, 12);
@@ -865,16 +900,17 @@ void BattleScene::refreshStats()
     {
         const auto& run = GameManager::getInstance().getRunState();
         _topBar->setPlayer(displayName(me.id), me.hp, me.maxHp);
-        _topBar->setGold(run.local().money);
+        _topBar->setGold(GameManager::getInstance().localRunPlayer().money);
         _topBar->setPotions(0);                                  // 药水系统还没做，先显示 3 个空槽
-        _topBar->setDeckCount(static_cast<int>(run.local().deck.size()));
+        _topBar->setDeckCount(static_cast<int>(
+            GameManager::getInstance().localRunPlayer().deck.size()));
         _topBar->setTurn(_battle->getTurn());
     }
 
     // 遗物栏：当前拥有的遗物（空列表时不显示）
     if (_relicBar != nullptr)
     {
-        _relicBar->setRelics(GameManager::getInstance().getRunState().local().relics);
+        _relicBar->setRelics(GameManager::getInstance().localRunPlayer().relics);
     }
 
     // 结算
@@ -919,6 +955,55 @@ void BattleScene::refreshStats()
 
 void BattleScene::update(float dt)
 {
+    if (_networkBattle && _lanSession != nullptr && _battle)
+    {
+        auto& gm = GameManager::getInstance();
+        auto& bridge = gm.networkBattleBridge();
+        bridge.pollBattle(*_lanSession, gm.getRunState(), *_battle);
+
+        std::string notice;
+        if (bridge.takeNotice(notice))
+        {
+            showTip(notice);
+        }
+
+        if (bridge.takeBattleRefresh())
+        {
+            _selected = -1;
+            _previewing = false;
+            _inputLock = 0.12f;
+            refreshHud();
+            const auto events = bridge.takeVisualEvents();
+            for (const auto& event : events)
+            {
+                if (event.type == BattleEvent::Type::ENEMY_HIT
+                    && event.enemyIndex >= 0
+                    && event.enemyIndex < static_cast<int>(_enemiesUi.size())
+                    && _enemiesUi[static_cast<std::size_t>(event.enemyIndex)].view != nullptr)
+                {
+                    showFloatingText(
+                        StringUtils::format("-%d", std::max(0, event.amount)),
+                        _enemiesUi[static_cast<std::size_t>(event.enemyIndex)].view->getPosition()
+                            + Vec2(0.0f, 105.0f),
+                        Color3B(255, 130, 100));
+                }
+                else if ((event.type == BattleEvent::Type::PLAYER_HIT
+                          || event.type == BattleEvent::Type::PLAYER_HP_LOSS)
+                         && event.playerIndex >= 0
+                         && event.playerIndex < static_cast<int>(_playersUi.size())
+                         && _playersUi[static_cast<std::size_t>(event.playerIndex)].view != nullptr)
+                {
+                    _playersUi[static_cast<std::size_t>(event.playerIndex)].view->playHit();
+                    showFloatingText(
+                        StringUtils::format("-%d", std::max(0, event.amount)),
+                        _playersUi[static_cast<std::size_t>(event.playerIndex)].view->getPosition()
+                            + Vec2(0.0f, 105.0f),
+                        Theme::hp());
+                }
+            }
+        }
+    }
+
     if (_inputLock > 0.0f)
     {
         _inputLock -= dt;   // 受击动画期间锁住输入
@@ -1886,6 +1971,21 @@ void BattleScene::onCardClicked(int handIndex)
         return;
     }
 
+    if (_networkBattle)
+    {
+        const auto& bridge = GameManager::getInstance().networkBattleBridge();
+        if (!bridge.battleReady())
+        {
+            showTip("正在同步房主的战斗状态");
+            return;
+        }
+        if (bridge.waitingForResult())
+        {
+            showTip("上一个操作还在等待房主确认");
+            return;
+        }
+    }
+
     if (_battle->getPhase() != Phase::PLAYER ||
         _battle->activeIndex() != _battle->localIndex())
     {
@@ -2053,9 +2153,40 @@ void BattleScene::playSelected(int targetIndex)
 
     _battle->clearEvents();
 
-    if (!_battle->playCard(static_cast<std::size_t>(handIndex), targetIndex))
+    if (_networkBattle && _lanSession != nullptr)
+    {
+        auto& gm = GameManager::getInstance();
+        auto& bridge = gm.networkBattleBridge();
+        const auto result = bridge.requestPlayCard(
+            *_lanSession,
+            gm.getRunState(),
+            *_battle,
+            handIndex,
+            targetIndex);
+        if (result == network::NetworkBattleBridge::CommandResult::SUBMITTED)
+        {
+            rebuildHand();
+            showTip("已发送出牌，等待房主确认");
+            _inputLock = 0.12f;
+            return;
+        }
+        if (result == network::NetworkBattleBridge::CommandResult::REJECTED)
+        {
+            std::string notice;
+            if (!bridge.takeNotice(notice))
+            {
+                notice = "这张牌现在打不出去";
+            }
+            showTip(notice);
+            rebuildHand();
+            return;
+        }
+    }
+    else if (!_battle->playCard(static_cast<std::size_t>(handIndex), targetIndex))
     {
         showTip("这张牌现在打不出去");
+        rebuildHand();
+        return;
     }
 
     // 统计：出牌打死的敌人
@@ -2258,6 +2389,42 @@ void BattleScene::onEndTurn(Ref* sender)
         return;
     }
 
+    if (_networkBattle && _lanSession != nullptr)
+    {
+        auto& gm = GameManager::getInstance();
+        auto& bridge = gm.networkBattleBridge();
+        if (!bridge.battleReady())
+        {
+            showTip("正在同步房主的战斗状态");
+            return;
+        }
+        if (_battle->getPhase() != Phase::PLAYER
+            || _battle->activeIndex() != _battle->localIndex())
+        {
+            showTip("现在不是你的回合");
+            return;
+        }
+        if (!bridge.isHost())
+        {
+            const auto result = bridge.requestEndTurn(
+                *_lanSession, gm.getRunState(), *_battle);
+            if (result == network::NetworkBattleBridge::CommandResult::SUBMITTED)
+            {
+                _selected = -1;
+                _previewing = false;
+                rebuildHand();
+                showTip("已请求结束回合，等待房主确认");
+                _inputLock = 0.12f;
+            }
+            else
+            {
+                std::string notice;
+                if (bridge.takeNotice(notice)) showTip(notice);
+            }
+            return;
+        }
+    }
+
     // 逻辑是同步跑完的，但画面上要按顺序播：
     //   我弃牌 -> 敌人回合提示 -> 每个敌人依次出手 -> 我的回合提示 -> 我抽牌
     _battle->clearEvents();
@@ -2273,7 +2440,24 @@ void BattleScene::onEndTurn(Ref* sender)
         if (e.alive()) ++aliveBefore;
     }
 
-    _battle->endTurn();
+    if (_networkBattle && _lanSession != nullptr)
+    {
+        auto& gm = GameManager::getInstance();
+        auto& bridge = gm.networkBattleBridge();
+        const auto result = bridge.requestEndTurn(
+            *_lanSession, gm.getRunState(), *_battle);
+        if (result != network::NetworkBattleBridge::CommandResult::EXECUTED)
+        {
+            std::string notice;
+            if (!bridge.takeNotice(notice)) notice = "现在无法结束回合";
+            showTip(notice);
+            return;
+        }
+    }
+    else
+    {
+        _battle->endTurn();
+    }
 
     {
         int aliveAfter = 0;
@@ -2299,6 +2483,22 @@ void BattleScene::onEndTurn(Ref* sender)
     _battle->clearEvents();
 
     const bool over = _battle->finished();
+    const bool waitingForTeammate =
+        !over
+        && _battle->getPhase() == Phase::PLAYER
+        && _battle->activeIndex() != _battle->localIndex();
+
+    if (waitingForTeammate)
+    {
+        showTurnBanner("等待队友行动", 0.15f, 0.45f);
+        this->runAction(Sequence::create(
+            DelayTime::create(0.2f),
+            CallFunc::create([this]() { refreshStats(); }),
+            nullptr));
+        syncHandAnimated(before, true, 0.15f);
+        _inputLock = 0.45f;
+        return;
+    }
 
     const float kEnemyBannerAt = 0.25f;
     const float kFirstHitAt    = 1.75f;   // 提示出现后 1.5 秒才造成伤害
@@ -2446,7 +2646,7 @@ void BattleScene::onKeyPressed(EventKeyboard::KeyCode code, Event* event)
     // D：打开牌组
     if (code == EventKeyboard::KeyCode::KEY_D)
     {
-        openCardPanel("牌组", GameManager::getInstance().getRunState().local().deck);
+        openCardPanel("牌组", GameManager::getInstance().localRunPlayer().deck);
         return;
     }
 

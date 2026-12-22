@@ -17,6 +17,7 @@ class StatusBar;
 class TopBar;
 class RelicBar;
 class Tooltip;
+namespace network { class LanSession; }
 
 /**
  * @brief 战斗界面（第一版骨架）。
@@ -191,6 +192,10 @@ private:
     bool _previewing = false; // 选中的牌是否已移到战斗区域上方
     float _inputLock = 0.0f;  // 受击动画期间的输入锁，>0 时不响应出牌/结束回合
     bool _rewardScheduled = false;   // 胜利后只跳转一次奖励界面
+
+    // 联机战斗：普通成员只发命令并应用房主快照，房主才真正执行 Battle。
+    bool _networkBattle = false;
+    network::LanSession* _lanSession = nullptr;
 
     // 战斗内菜单
     bool _pauseOpen = false;
