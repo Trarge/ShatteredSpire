@@ -104,7 +104,12 @@ void BattleScene::setupBattle()
     // （这里 RunState 在 GameManager 单例里，安全）
     _battle.reset(new Battle(run, run.seed));
     _battle->addPlayersFromRun();          // 血量 / 牌组从 RunState 带进来
-    _battle->setLocalPlayer(0);            // 单机：本地玩家就是 0 号
+    // 联机：本地玩家是角色选择时自己的槽位；单机就是 0 号
+    {
+        const int localSlot = gm.characterSelect().localIndex();
+        const int maxSlot = static_cast<int>(_battle->characterCount()) - 1;
+        _battle->setLocalPlayer(static_cast<std::size_t>(std::max(0, std::min(localSlot, maxSlot))));
+    }
 
     // 按当前地图节点生成敌人（精英/Boss 有血量倍率）
     const MapEncounterSpec spec = run.map.buildCurrentEncounter();
@@ -202,52 +207,8 @@ void BattleScene::buildHud()
         showTooltip(t, b, p, _relicBar);
     });
 
-    // ---- 玩家面板：名字/血条在模型上方 ----
-    _playerLabel = Label::createWithSystemFont("", Theme::font(), 24);
-    _playerLabel->setColor(Theme::text());
-    _playerLabel->setPosition(origin.x + 180, origin.y + 500);
-    this->addChild(_playerLabel, 5);
-
-    _playerHpBar = DrawNode::create();
-    this->addChild(_playerHpBar, 4);
-
-    // 能量球：底图 + 中间显示「当前 / 上限」
-    _energyOrb = Sprite::create("ui/battle/energy_orb.png");
-    if (_energyOrb != nullptr)
-    {
-        const Size orbSize = _energyOrb->getContentSize();
-        _energyOrb->setScale(92.0f / std::max(orbSize.width, orbSize.height));
-        _energyOrb->setPosition(origin.x + 180, origin.y + 210);
-        _energyOrb->setOpacity(200);   // 稍微压暗，中间的数字更清楚
-        this->addChild(_energyOrb, 5);
-    }
-
-    _energyLabel = Label::createWithSystemFont("", Theme::font(), 28);
-    _energyLabel->setColor(Color3B(255, 255, 255));
-    _energyLabel->enableOutline(Color4B(0, 10, 26, 255), 4);
-    _energyLabel->setPosition(origin.x + 180, origin.y + 210);
-    this->addChild(_energyLabel, 6);
-
-    // 护甲盾牌：血条左侧
-    _playerShield = BlockBadge::create();
-    _playerShield->setPosition(origin.x + 78, origin.y + 473);
-    this->addChild(_playerShield, 6);
-
-    // 状态图标条（力量/敏捷/易伤/虚弱/中毒）
-    _playerStatus = StatusBar::create();
-    _playerStatus->setPosition(origin.x + 180, origin.y + 448);
-    _playerStatus->setHoverHandler([this](const std::string& t, const std::string& b, const Vec2& p) {
-        showTooltip(t, b, p, _playerStatus);
-    });
-    this->addChild(_playerStatus, 5);
-
-    // ---- 玩家模型（暂时用白色占位图，之后换成贴图）----
-    _playerView = CharacterView::create(150.0f, 170.0f);
-    _playerView->setPosition(origin.x + 180, origin.y + 350);
-    _playerView->setHomePosition(Vec2(origin.x + 180, origin.y + 350));
-    _playerView->setBodyImage("ui/battle/player_" +
-                              GameManager::getInstance().getRunState().local().characterId + ".png");
-    this->addChild(_playerView, 3);
+    // ---- 玩家面板：单机 1 个 / 联机多个，都走同一套 ----
+    buildPlayerUi();
 
     // ---- 敌人界面：按实际数量创建（1 个或多个都走同一套）----
     buildEnemyUi();
@@ -481,6 +442,117 @@ void BattleScene::refreshPauseSettingsButtons()
     _pauseFullLabel->setColor(full ? Theme::gold() : Theme::dim());
 }
 
+void BattleScene::buildPlayerUi()
+{
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+    const int count = static_cast<int>(_battle->characterCount());
+    const int local = static_cast<int>(_battle->localIndex());
+    const bool multi = count > 1;
+
+    _playersUi.clear();
+    _playersUi.resize(static_cast<std::size_t>(count));
+
+    int teammateIndex = 0;
+
+    for (int i = 0; i < count; ++i)
+    {
+        PlayerUi& ui = _playersUi[static_cast<std::size_t>(i)];
+        const Character& ch = _battle->characterAt(static_cast<std::size_t>(i));
+
+        // 布局：单机保持原来的位置；多人时本地玩家在中间，队友缩成一列排在左边
+        const bool isLocal = (i == local);
+        float x = 180.0f;
+        float y = 350.0f;
+        float scale = 1.0f;
+
+        if (multi)
+        {
+            if (isLocal)
+            {
+                x = 250.0f;
+            }
+            else
+            {
+                x = 70.0f;
+                y = 480.0f - 120.0f * static_cast<float>(teammateIndex++);
+                scale = 0.5f;
+            }
+        }
+
+        // 模型
+        ui.view = CharacterView::create(150.0f, 170.0f);
+        ui.view->setScale(scale);
+        ui.view->setPosition(origin.x + x, origin.y + y);
+        ui.view->setHomePosition(Vec2(origin.x + x, origin.y + y));
+        ui.view->setBodyImage("ui/battle/player_" + ch.id + ".png");
+        this->addChild(ui.view, 3);
+
+        // 名字
+        ui.name = Label::createWithSystemFont("", Theme::font(),
+                                              (multi && !isLocal) ? 15 : 24);
+        ui.name->setColor(Theme::text());
+        ui.name->setPosition(origin.x + x,
+                             origin.y + ((multi && !isLocal) ? (y + 60.0f) : 500.0f));
+        this->addChild(ui.name, 5);
+
+        // 血条
+        ui.hpBar = DrawNode::create();
+        this->addChild(ui.hpBar, 4);
+        ui.x = x;
+        ui.hpWidth = (multi && !isLocal) ? 90.0f : 160.0f;
+        ui.hpY = (multi && !isLocal) ? (y + 44.0f) : 466.0f;
+
+        // 护甲盾牌
+        ui.shield = BlockBadge::create();
+        ui.shield->setPosition(origin.x + ((multi && !isLocal) ? (x - 52.0f) : (x - 102.0f)),
+                               origin.y + ((multi && !isLocal) ? (ui.hpY + 7.0f) : 473.0f));
+        this->addChild(ui.shield, 6);
+
+        // 状态条
+        ui.status = StatusBar::create();
+        ui.status->setPosition(origin.x + x,
+                               origin.y + ((multi && !isLocal) ? (y + 26.0f) : 448.0f));
+        ui.status->setHoverHandler([this, i](const std::string& t, const std::string& b, const Vec2& p) {
+            if (i < static_cast<int>(_playersUi.size()))
+            {
+                showTooltip(t, b, p, _playersUi[static_cast<std::size_t>(i)].status);
+            }
+        });
+        this->addChild(ui.status, 5);
+    }
+
+    // 能量球：只显示本地玩家的
+    const float localX = _playersUi.empty()
+        ? 180.0f
+        : _playersUi[static_cast<std::size_t>(std::max(0, std::min(local, count - 1)))].x;
+
+    _energyOrb = Sprite::create("ui/battle/energy_orb.png");
+    if (_energyOrb != nullptr)
+    {
+        const Size orbSize = _energyOrb->getContentSize();
+        _energyOrb->setScale(92.0f / std::max(orbSize.width, orbSize.height));
+        _energyOrb->setPosition(origin.x + localX, origin.y + 210);
+        _energyOrb->setOpacity(200);   // 稍微压暗，中间的数字更清楚
+        this->addChild(_energyOrb, 5);
+    }
+
+    _energyLabel = Label::createWithSystemFont("", Theme::font(), 28);
+    _energyLabel->setColor(Color3B(255, 255, 255));
+    _energyLabel->enableOutline(Color4B(0, 10, 26, 255), 4);
+    _energyLabel->setPosition(origin.x + localX, origin.y + 210);
+    this->addChild(_energyLabel, 6);
+
+    // 多人：显示现在轮到谁
+    if (multi)
+    {
+        _turnHintLabel = Label::createWithSystemFont("", Theme::font(), 20);
+        _turnHintLabel->setColor(Theme::gold());
+        _turnHintLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+        _turnHintLabel->setPosition(origin.x + 480.0f, origin.y + 560.0f);
+        this->addChild(_turnHintLabel, 16);
+    }
+}
+
 void BattleScene::buildEnemyUi()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
@@ -652,42 +724,69 @@ void BattleScene::refreshStats()
         return;
     }
 
-    const Character& me = _battle->localCharacter();
+    // 玩家：每个玩家都刷（名字 / 护甲 / 状态 / 血条目标值）
+    auto statusesOf = [](const Character& ch) {
+        std::vector<StatusEntry> list = {
+            { "力", Color3B(196, 88, 62),  ch.strength },
+            { "敏", Color3B(88, 168, 108), ch.dexterity },
+            { "易", Color3B(150, 92, 190), ch.vulnerable },
+            { "弱", Color3B(108, 120, 152), ch.weak },
+            { "毒", Color3B(110, 172, 72), ch.poison },
+        };
 
-    // 玩家
-    _playerLabel->setString(StringUtils::format("%s  %d / %d",
-        displayName(me.id), me.hp, me.maxHp));
-    _energyLabel->setString(StringUtils::format("%d / %d", me.energy, me.maxEnergy));
-    _playerShield->setValue(me.block);
-
-    // 状态条：基础状态 + 能力牌（能力牌按 id 排序，保证顺序稳定）
-    std::vector<StatusEntry> playerStatuses = {
-        { "力", Color3B(196, 88, 62),  me.strength },
-        { "敏", Color3B(88, 168, 108), me.dexterity },
-        { "易", Color3B(150, 92, 190), me.vulnerable },
-        { "弱", Color3B(108, 120, 152), me.weak },
-        { "毒", Color3B(110, 172, 72), me.poison },
+        std::vector<std::string> powerIds;
+        for (const auto& kv : ch.powers)
+        {
+            if (kv.second > 0)
+            {
+                powerIds.push_back(kv.first);
+            }
+        }
+        std::sort(powerIds.begin(), powerIds.end());
+        for (const auto& id : powerIds)
+        {
+            list.push_back(StatusBar::makePowerEntry(id, ch.power(id)));
+        }
+        return list;
     };
 
-    std::vector<std::string> powerIds;
-    for (const auto& kv : me.powers)
+    const std::size_t playerCount = _battle->characterCount();
+    for (std::size_t i = 0; i < playerCount && i < _playersUi.size(); ++i)
     {
-        if (kv.second > 0)
+        const Character& ch = _battle->characterAt(i);
+        PlayerUi& ui = _playersUi[i];
+
+        ui.name->setString(StringUtils::format("%s  %d / %d", displayName(ch.id), ch.hp, ch.maxHp));
+        ui.shield->setValue(ch.block);
+        ui.status->setStatuses(statusesOf(ch));
+        ui.hpTarget = static_cast<float>(ch.hp);
+        ui.maxHp    = std::max(1, ch.maxHp);
+    }
+
+    // 能量球和「轮到谁」只看本地玩家
+    const Character& me = _battle->localCharacter();
+    _energyLabel->setString(StringUtils::format("%d / %d", me.energy, me.maxEnergy));
+
+    if (_turnHintLabel != nullptr)
+    {
+        if (_battle->getPhase() == Phase::PLAYER)
         {
-            powerIds.push_back(kv.first);
+            const Character& active = _battle->characterAt(_battle->activeIndex());
+            if (_battle->activeIndex() == _battle->localIndex())
+            {
+                _turnHintLabel->setString("你的回合");
+            }
+            else
+            {
+                _turnHintLabel->setString(StringUtils::format("等待 %s 行动…",
+                                                              displayName(active.id)));
+            }
+        }
+        else
+        {
+            _turnHintLabel->setString("敌人行动中…");
         }
     }
-    std::sort(powerIds.begin(), powerIds.end());
-    for (const auto& id : powerIds)
-    {
-        playerStatuses.push_back(StatusBar::makePowerEntry(id, me.power(id)));
-    }
-
-    _playerStatus->setStatuses(playerStatuses);
-
-    // 血条目标值：由 update() 平滑过渡过去
-    _playerHpTarget = static_cast<float>(me.hp);
-    _playerMaxHp    = std::max(1, me.maxHp);
 
     // 敌人：逐个刷新（死亡后保留名字、血量显示 0）
     const auto& enemies = _battle->enemies();
@@ -825,14 +924,17 @@ void BattleScene::update(float dt)
         _inputLock -= dt;   // 受击动画期间锁住输入
     }
 
-    if (_playerHpBar == nullptr)
+    if (_playersUi.empty())
     {
         return;
     }
 
     if (!_barsInitialized)
     {
-        _playerHpShown = _playerHpTarget;
+        for (auto& ui : _playersUi)
+        {
+            ui.hpShown = ui.hpTarget;
+        }
         for (auto& ui : _enemiesUi)
         {
             ui.hpShown = ui.hpTarget;
@@ -842,13 +944,27 @@ void BattleScene::update(float dt)
 
     // 向目标值缓动，做出"血条滑下去"的效果
     const float k = std::min(1.0f, dt * 10.0f);
-    _playerHpShown += (_playerHpTarget - _playerHpShown) * k;
 
-    _playerHpBar->clear();
-    const float pw = 160.0f;
-    const float pr = std::max(0.0f, std::min(1.0f, _playerHpShown / static_cast<float>(_playerMaxHp)));
-    _playerHpBar->drawSolidRect(Vec2(100, 466), Vec2(100 + pw, 480), Color4F(Theme::panel()));
-    _playerHpBar->drawSolidRect(Vec2(100, 466), Vec2(100 + pw * pr, 480), Color4F(Theme::hp()));
+    // 每个玩家的血条（单机只有 1 个，联机有多个）
+    for (auto& ui : _playersUi)
+    {
+        if (ui.hpBar == nullptr)
+        {
+            continue;
+        }
+
+        ui.hpShown += (ui.hpTarget - ui.hpShown) * k;
+
+        ui.hpBar->clear();
+        const float pw = ui.hpWidth;
+        const float pr = std::max(0.0f, std::min(1.0f, ui.hpShown / static_cast<float>(ui.maxHp)));
+        ui.hpBar->drawSolidRect(Vec2(ui.x - pw * 0.5f, ui.hpY),
+                                Vec2(ui.x + pw * 0.5f, ui.hpY + 14.0f),
+                                Color4F(Theme::panel()));
+        ui.hpBar->drawSolidRect(Vec2(ui.x - pw * 0.5f, ui.hpY),
+                                Vec2(ui.x - pw * 0.5f + pw * pr, ui.hpY + 14.0f),
+                                Color4F(Theme::hp()));
+    }
 
     // 每个敌人的血条
     const float ew = (_enemiesUi.size() == 1) ? 180.0f : 150.0f;
@@ -1973,9 +2089,12 @@ void BattleScene::playSelected(int targetIndex)
     if (dealtDamage)
     {
         // 攻击牌：玩家先向敌人方向前冲
-        if (_playerView != nullptr)
         {
-            _playerView->playAttack(1.0f);
+            const std::size_t local = _battle->localIndex();
+            if (local < _playersUi.size() && _playersUi[local].view != nullptr)
+            {
+                _playersUi[local].view->playAttack(1.0f);
+            }
         }
 
         hitDelay = 0.55f;
@@ -2111,15 +2230,22 @@ void BattleScene::showFloatingText(const std::string& text, const Vec2& pos, con
 // ---------------------------------------------------------------------------
 void BattleScene::setPlayerHpDisplay(int hp)
 {
-    if (_battle == nullptr || _playerLabel == nullptr)
+    if (_battle == nullptr || _playersUi.empty())
     {
         return;
     }
 
-    _playerHpTarget = static_cast<float>(hp);
+    const std::size_t local = _battle->localIndex();
+    if (local >= _playersUi.size())
+    {
+        return;
+    }
+
+    PlayerUi& ui = _playersUi[local];
+    ui.hpTarget = static_cast<float>(hp);
 
     const Character& me = _battle->localCharacter();
-    _playerLabel->setString(StringUtils::format("%s  %d / %d",
+    ui.name->setString(StringUtils::format("%s  %d / %d",
         displayName(me.id), hp, me.maxHp));
 }
 
@@ -2222,20 +2348,25 @@ void BattleScene::onEndTurn(Ref* sender)
         this->runAction(Sequence::create(
             DelayTime::create(at),
             CallFunc::create([this, amount, hpAfter, blockAfter]() {
-                if (_playerView != nullptr)
+                const std::size_t local = _battle->localIndex();
+                if (local < _playersUi.size())
                 {
-                    _playerView->playHit();
-                }
-                // 护甲实时扣减：盾牌数字跟着每次受击往下掉，归零自动隐藏
-                if (_playerShield != nullptr)
-                {
-                    _playerShield->setValue(blockAfter);
-                }
-                if (amount > 0 && _playerView != nullptr)
-                {
-                    showFloatingText(StringUtils::format("-%d", amount),
-                                     _playerView->getPosition() + Vec2(0.0f, 105.0f),
-                                     Theme::hp());
+                    PlayerUi& ui = _playersUi[local];
+                    if (ui.view != nullptr)
+                    {
+                        ui.view->playHit();
+                    }
+                    // 护甲实时扣减：盾牌数字跟着每次受击往下掉，归零自动隐藏
+                    if (ui.shield != nullptr)
+                    {
+                        ui.shield->setValue(blockAfter);
+                    }
+                    if (amount > 0 && ui.view != nullptr)
+                    {
+                        showFloatingText(StringUtils::format("-%d", amount),
+                                         ui.view->getPosition() + Vec2(0.0f, 105.0f),
+                                         Theme::hp());
+                    }
                 }
                 setPlayerHpDisplay(hpAfter);
             }),

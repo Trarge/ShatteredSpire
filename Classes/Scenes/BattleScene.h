@@ -76,8 +76,26 @@ private:
         bool  dead     = false;   // 死亡淡出只播一次
     };
 
+    // 每个玩家一套界面：模型 + 名字 + 血条 + 护甲 + 状态（单机也走这一套，只是只有 1 个）
+    struct PlayerUi
+    {
+        CharacterView* view   = nullptr;
+        cocos2d::Label* name  = nullptr;
+        cocos2d::DrawNode* hpBar = nullptr;
+        BlockBadge* shield = nullptr;
+        StatusBar*  status = nullptr;
+
+        float hpShown  = 0.0f;
+        float hpTarget = 0.0f;
+        int   maxHp    = 1;
+        float x        = 180.0f;   // 血条中心 x（布局用）
+        float hpY      = 466.0f;   // 血条底部 y
+        float hpWidth  = 160.0f;
+    };
+
     void setupBattle();     // 建一局 + 建战斗 + 加敌人 + start()
     void buildHud();        // 只建一次：背景、文字、按钮
+    void buildPlayerUi();   // 按玩家数量创建界面（本地玩家 + 队友）
     void buildEnemyUi();    // 按当前敌人数量创建界面
     void layoutEnemyUi();   // 多敌人横向排布
     int  enemyIndexAt(const cocos2d::Vec2& worldPoint) const;   // 鼠标指着哪个敌人
@@ -127,14 +145,12 @@ private:
 
     std::unique_ptr<Battle> _battle;
 
-    cocos2d::DrawNode* _playerHpBar = nullptr;
-
-    cocos2d::Label* _playerLabel = nullptr;
     cocos2d::Label* _energyLabel = nullptr;
     cocos2d::Sprite* _energyOrb  = nullptr;   // 能量球底图
     cocos2d::Label* _resultLabel = nullptr;
     cocos2d::Label* _tipLabel    = nullptr;
     cocos2d::Label* _previewLabel = nullptr;   // 瞄准敌人时的伤害预览
+    cocos2d::Label* _turnHintLabel = nullptr;  // 多人：当前轮到谁
 
     TopBar* _topBar = nullptr;
     RelicBar* _relicBar = nullptr;   // 左上角：当前拥有的遗物
@@ -146,16 +162,9 @@ private:
     cocos2d::DrawNode* _aimArrow = nullptr;   // 选牌后从卡牌指向鼠标的箭头
     cocos2d::Vec2 _cursor;                    // 最近一次鼠标位置
 
-    CharacterView* _playerView = nullptr;
+    std::vector<PlayerUi> _playersUi;
     std::vector<EnemyUi> _enemiesUi;
 
-    BlockBadge* _playerShield = nullptr;
-    StatusBar*  _playerStatus = nullptr;
-
-    // 血条平滑显示：数值向目标值缓动，而不是瞬间跳变
-    float _playerHpShown  = 0.0f;
-    float _playerHpTarget = 0.0f;
-    int   _playerMaxHp    = 1;
     bool  _barsInitialized = false;
 
     cocos2d::Node* _handLayer = nullptr;
