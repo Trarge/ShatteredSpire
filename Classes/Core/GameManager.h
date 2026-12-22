@@ -221,6 +221,21 @@ public:
         _networkBattleBridge.reset();
     }
 
+    // 从地图/战斗/结算放弃当前对局时使用：先退出房间，再彻底断开连接。
+    void leaveGameToMenu() {
+        const auto state = _lanSession.state();
+        if (state != network::SessionState::IDLE
+            && state != network::SessionState::CLOSED)
+        {
+            if (!_lanSession.room().roomCode.empty())
+            {
+                std::string error;
+                _lanSession.leaveRoom(error);
+            }
+        }
+        returnToMenu();
+    }
+
     RunState& getRunState() {
         return runState;
     }

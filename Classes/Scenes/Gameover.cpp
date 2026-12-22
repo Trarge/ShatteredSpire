@@ -154,5 +154,6 @@ void GameoverScene::buildStats()
 void GameoverScene::onContinue(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
+    GameManager::getInstance().leaveGameToMenu();
     SceneRouter::goTo(GameState::MENU);
 }

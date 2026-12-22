@@ -378,7 +378,10 @@ void BattleScene::buildPauseMenu()
 
     auto backLabel = Label::createWithSystemFont("返回主菜单", Theme::font(), 24);
     backLabel->setColor(Theme::text());
-    auto backItem = MenuItemLabel::create(backLabel, [this](Ref*) { SceneRouter::goTo(GameState::MENU); });
+    auto backItem = MenuItemLabel::create(backLabel, [this](Ref*) {
+        GameManager::getInstance().leaveGameToMenu();
+        SceneRouter::goTo(GameState::MENU);
+    });
 
     _pauseMainMenu = Menu::create(continueItem, settingsItem, backItem, nullptr);
     _pauseMainMenu->setPosition(Vec2::ZERO);
@@ -2615,6 +2618,7 @@ void BattleScene::showTurnBanner(const std::string& text, float delay, float hol
 void BattleScene::onBack(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
+    GameManager::getInstance().leaveGameToMenu();
     SceneRouter::goTo(GameState::MENU);
 }
 

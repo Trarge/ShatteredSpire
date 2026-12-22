@@ -534,9 +534,7 @@ void CharacterSelectScene::onBack(Ref* sender)
 
     if (_multiplayer && _lanSession != nullptr)
     {
-        std::string error;
-        _lanSession->leaveRoom(error);
-        GameManager::getInstance().returnToMenu();
+        GameManager::getInstance().leaveGameToMenu();
         SceneRouter::goTo(GameState::MENU);
         return;
     }

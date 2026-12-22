@@ -188,7 +188,10 @@ void MapScene::buildTopBar()
             showToast(StringUtils::format("牌组共 %d 张（战斗中可查看）",
                                           static_cast<int>(state.deck.size())));
         },
-        [this]() { SceneRouter::goTo(GameState::MENU); });
+        [this]() {
+            GameManager::getInstance().leaveGameToMenu();
+            SceneRouter::goTo(GameState::MENU);
+        });
     _topBar->setPosition(origin.x, origin.y + 592.0f);
     this->addChild(_topBar, 12);
 
