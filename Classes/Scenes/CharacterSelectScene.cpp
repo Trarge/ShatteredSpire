@@ -5,10 +5,14 @@
 
 #include "Character/CharacterDatabase.h"
 #include "Core/GameManager.h"
+#include "Network/LanSession.h"
 #include "Relic/RelicDatabase.h"
 #include "Scenes/SceneRouter.h"
 #include "UI/RunStats.h"
 #include "UI/Theme.h"
+#include "json/document.h"
+#include "json/stringbuffer.h"
+#include "json/writer.h"
 
 USING_NS_CC;
 
@@ -34,9 +38,15 @@ bool CharacterSelectScene::init()
         return false;
     }
 
-    // 进入界面：重置选择状态（单机 = 1 个槽位）
+    // 进入界面：单机重置成 1 个槽位；联机保留大厅设置好的多人槽位
     auto& gm = GameManager::getInstance();
-    gm.beginCharacterSelection(1, 0);
+    _lanSession = &gm.lanSession();
+    _multiplayer = (_lanSession->state() == network::SessionState::IN_GAME
+                    && _lanSession->hasStartConfig());
+    if (!_multiplayer)
+    {
+        gm.beginCharacterSelection(1, 0);
+    }
 
     const auto& ids = CharacterDatabase::instance().allIds();
     _ids.assign(ids.begin(), ids.end());
@@ -49,6 +59,12 @@ bool CharacterSelectScene::init()
     buildInfoPanel();
     buildCharacterButtons();
     buildBottomBar();
+    if (_multiplayer)
+    {
+        _lanReady.assign(static_cast<std::size_t>(gm.characterSelect().playerCount()), false);
+        buildMultiplayerPanel();
+        scheduleUpdate();
+    }
 
     auto listener = EventListenerKeyboard::create();
     listener->onKeyPressed = CC_CALLBACK_2(CharacterSelectScene::onKeyPressed, this);
@@ -56,6 +72,19 @@ bool CharacterSelectScene::init()
 
     selectCharacter(0);
     return true;
+}
+
+void CharacterSelectScene::update(float dt)
+{
+    CC_UNUSED_PARAM(dt);
+
+    if (!_multiplayer)
+    {
+        return;
+    }
+
+    processNetworkEvents();
+    tryStartLanRun();
 }
 
 void CharacterSelectScene::buildBackground()
@@ -195,10 +224,277 @@ void CharacterSelectScene::buildBottomBar()
 
     auto contLabel = Label::createWithSystemFont("继续 →", Theme::font(), 26);
     contLabel->setColor(Theme::gold());
-    auto contItem = MenuItemLabel::create(contLabel, CC_CALLBACK_1(CharacterSelectScene::onContinue, this));
-    auto contMenu = Menu::create(contItem, nullptr);
+    _continueItem = MenuItemLabel::create(contLabel, CC_CALLBACK_1(CharacterSelectScene::onContinue, this));
+    auto contMenu = Menu::create(_continueItem, nullptr);
     contMenu->setPosition(origin.x + 870.0f, origin.y + 44.0f);
     this->addChild(contMenu, 7);
+
+    // 联机：右下角换成「准备 / 取消准备」
+    if (_multiplayer)
+    {
+        _continueItem->setVisible(false);
+        _continueItem->setEnabled(false);
+
+        _readyLabel = Label::createWithSystemFont("准备", Theme::font(), 26);
+        _readyLabel->setColor(Theme::gold());
+        _readyItem = MenuItemLabel::create(_readyLabel, CC_CALLBACK_1(CharacterSelectScene::onReady, this));
+        auto readyMenu = Menu::create(_readyItem, nullptr);
+        readyMenu->setPosition(origin.x + 870.0f, origin.y + 44.0f);
+        this->addChild(readyMenu, 7);
+    }
+}
+
+void CharacterSelectScene::buildMultiplayerPanel()
+{
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    // 右侧队伍面板：名字 / 选的角色 / 是否已准备
+    auto panel = LayerColor::create(Color4B(24, 22, 30, 190), 260, 320);
+    panel->setPosition(origin.x + 690.0f, origin.y + 220.0f);
+    this->addChild(panel, 8);
+
+    auto title = Label::createWithSystemFont("联机队伍", Theme::font(), 22);
+    title->setColor(Theme::gold());
+    title->setPosition(origin.x + 820.0f, origin.y + 512.0f);
+    this->addChild(title, 9);
+
+    _teamLayer = Node::create();
+    _teamLayer->setPosition(origin.x + 700.0f, origin.y + 480.0f);
+    this->addChild(_teamLayer, 9);
+
+    _statusLabel = Label::createWithSystemFont("", Theme::font(), 16);
+    _statusLabel->setColor(Theme::dim());
+    _statusLabel->setPosition(origin.x + 820.0f, origin.y + 240.0f);
+    this->addChild(_statusLabel, 9);
+
+    refreshMultiplayerPanel();
+}
+
+void CharacterSelectScene::refreshMultiplayerPanel()
+{
+    if (!_multiplayer || _teamLayer == nullptr || _lanSession == nullptr)
+    {
+        return;
+    }
+
+    _teamLayer->removeAllChildren();
+
+    const auto& room = _lanSession->room();
+    const auto& sel = GameManager::getInstance().characterSelect();
+    const int localSlot = sel.localIndex();
+
+    float y = 0.0f;
+    for (std::size_t i = 0; i < room.players.size(); ++i)
+    {
+        const auto& player = room.players[i];
+        const bool isLocal = (static_cast<int>(i) == localSlot);
+
+        auto nameLabel = Label::createWithSystemFont(
+            (isLocal ? "▶ " : "  ") + player.name, Theme::font(), 17);
+        nameLabel->setColor(isLocal ? Theme::gold() : Theme::text());
+        nameLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
+        nameLabel->setPosition(0.0f, y);
+        _teamLayer->addChild(nameLabel, 1);
+
+        const std::string& cid = sel.selectionOf(static_cast<int>(i));
+        std::string cname = "未选择";
+        if (!cid.empty())
+        {
+            const CharacterDef* def = CharacterDatabase::instance().find(cid);
+            cname = def != nullptr ? def->name : cid;
+        }
+
+        auto charLabel = Label::createWithSystemFont(cname, Theme::font(), 16);
+        charLabel->setColor(cid.empty() ? Theme::dim() : Theme::text());
+        charLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
+        charLabel->setPosition(100.0f, y);
+        _teamLayer->addChild(charLabel, 1);
+
+        auto readyLabel = Label::createWithSystemFont(
+            (i < _lanReady.size() && _lanReady[i]) ? "已准备" : "未准备",
+            Theme::font(), 16);
+        readyLabel->setColor((i < _lanReady.size() && _lanReady[i])
+                                 ? Color3B(140, 220, 130) : Theme::dim());
+        readyLabel->setAnchorPoint(Vec2(1.0f, 0.5f));
+        readyLabel->setPosition(240.0f, y);
+        _teamLayer->addChild(readyLabel, 1);
+
+        y -= 30.0f;
+    }
+
+    if (_readyLabel != nullptr)
+    {
+        const int localSlot = sel.localIndex();
+        const bool ready = (localSlot >= 0 && localSlot < static_cast<int>(_lanReady.size()))
+            && _lanReady[static_cast<std::size_t>(localSlot)];
+        _readyLabel->setString(ready ? "取消准备" : "准备");
+    }
+}
+
+void CharacterSelectScene::sendSelection(const std::string& characterId)
+{
+    if (!_multiplayer || _lanSession == nullptr)
+    {
+        return;
+    }
+
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    writer.StartObject();
+    writer.Key("action");
+    writer.String("SELECT_CHARACTER");
+    writer.Key("slot");
+    writer.Int(GameManager::getInstance().characterSelect().localIndex());
+    writer.Key("characterId");
+    writer.String(characterId.c_str());
+    writer.EndObject();
+
+    network::NetworkMessage message;
+    message.type = network::MessageType::GAME_MESSAGE;
+    message.payloadJson = buffer.GetString();
+
+    std::string error;
+    _lanSession->sendGameMessage(message, error);
+}
+
+void CharacterSelectScene::sendLanPayload(const std::string& payloadJson)
+{
+    if (!_multiplayer || _lanSession == nullptr)
+    {
+        return;
+    }
+
+    network::NetworkMessage message;
+    message.type = network::MessageType::GAME_MESSAGE;
+    message.payloadJson = payloadJson;
+
+    std::string error;
+    _lanSession->sendGameMessage(message, error);
+}
+
+void CharacterSelectScene::processNetworkEvents()
+{
+    if (!_multiplayer || _lanSession == nullptr)
+    {
+        return;
+    }
+
+    auto& gm = GameManager::getInstance();
+    auto& sel = gm.characterSelect();
+
+    for (const auto& event : _lanSession->takeEvents())
+    {
+        if (event.type == network::NetworkEventType::GAME_MESSAGE)
+        {
+            rapidjson::Document doc;
+            doc.Parse(event.message.payloadJson.c_str());
+            if (doc.HasParseError() || !doc.IsObject())
+            {
+                continue;
+            }
+
+            const auto actionIt = doc.FindMember("action");
+            if (actionIt == doc.MemberEnd() || !actionIt->value.IsString())
+            {
+                continue;
+            }
+
+            const std::string action(actionIt->value.GetString());
+            if (action == "SELECT_CHARACTER")
+            {
+                const auto slotIt = doc.FindMember("slot");
+                const auto charIt = doc.FindMember("characterId");
+                if (slotIt == doc.MemberEnd() || !slotIt->value.IsInt()
+                    || charIt == doc.MemberEnd() || !charIt->value.IsString())
+                {
+                    continue;
+                }
+
+                const int slot = slotIt->value.GetInt();
+                if (slot >= 0 && slot < sel.playerCount())
+                {
+                    sel.setSelection(slot, charIt->value.GetString());
+                }
+
+                // 房主把客户端的选角转发给其他客户端（服务器只把客户端消息发给房主）
+                if (_lanSession->localPlayerId() == 0 && event.message.senderPlayerId != 0)
+                {
+                    std::string error;
+                    _lanSession->sendGameMessage(event.message, error);
+                }
+            }
+            else if (action == "CHARACTER_READY")
+            {
+                const auto slotIt = doc.FindMember("slot");
+                const auto readyIt = doc.FindMember("ready");
+                if (slotIt == doc.MemberEnd() || !slotIt->value.IsInt()
+                    || readyIt == doc.MemberEnd() || !readyIt->value.IsBool())
+                {
+                    continue;
+                }
+
+                const int slot = slotIt->value.GetInt();
+                if (slot >= 0 && slot < static_cast<int>(_lanReady.size()))
+                {
+                    _lanReady[static_cast<std::size_t>(slot)] = readyIt->value.GetBool();
+                }
+
+                if (_lanSession->localPlayerId() == 0 && event.message.senderPlayerId != 0)
+                {
+                    std::string error;
+                    _lanSession->sendGameMessage(event.message, error);
+                }
+            }
+        }
+        else if (event.type == network::NetworkEventType::CONNECTION_LOST
+                 || event.type == network::NetworkEventType::NETWORK_ERROR)
+        {
+            if (_statusLabel != nullptr)
+            {
+                _statusLabel->setString(
+                    event.type == network::NetworkEventType::CONNECTION_LOST
+                        ? "连接已断开" : event.detail);
+                _statusLabel->setColor(Color3B(255, 120, 120));
+            }
+        }
+    }
+
+    refreshMultiplayerPanel();
+}
+
+void CharacterSelectScene::tryStartLanRun()
+{
+    if (_lanStarted || !_multiplayer || _lanSession == nullptr)
+    {
+        return;
+    }
+
+    auto& gm = GameManager::getInstance();
+    const auto& room = _lanSession->room();
+    if (room.players.empty() || !gm.characterSelect().isComplete())
+    {
+        return;
+    }
+
+    for (const auto& ready : _lanReady)
+    {
+        if (!ready)
+        {
+            return;
+        }
+    }
+
+    _lanStarted = true;
+
+    const std::uint32_t seed = _lanSession->startConfig().seed;
+    if (!gm.confirmCharacterSelection(seed))
+    {
+        _lanStarted = false;
+        return;
+    }
+
+    RunStats::reset();
+    SceneRouter::goTo(GameState::MAP);
 }
 
 void CharacterSelectScene::selectCharacter(int index)
@@ -237,6 +533,11 @@ void CharacterSelectScene::selectCharacter(int index)
 
     refreshInfo();
     updateBackground(_ids[static_cast<std::size_t>(index)]);
+
+    if (_multiplayer)
+    {
+        sendSelection(_ids[static_cast<std::size_t>(index)]);
+    }
 }
 
 void CharacterSelectScene::updateBackground(const std::string& characterId)
@@ -308,6 +609,12 @@ void CharacterSelectScene::onContinue(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
 
+    if (_multiplayer)
+    {
+        onReady(nullptr);
+        return;
+    }
+
     auto& gm = GameManager::getInstance();
     if (!gm.confirmCharacterSelection(0))
     {
@@ -319,9 +626,53 @@ void CharacterSelectScene::onContinue(Ref* sender)
     SceneRouter::goTo(GameState::MAP);
 }
 
+void CharacterSelectScene::onReady(Ref* sender)
+{
+    CC_UNUSED_PARAM(sender);
+
+    if (!_multiplayer || _lanSession == nullptr)
+    {
+        return;
+    }
+
+    // 房间在开始后就不能再 setReady 了，选角界面的准备状态改用 GAME_MESSAGE 同步
+    const int slot = GameManager::getInstance().characterSelect().localIndex();
+    if (slot < 0 || slot >= static_cast<int>(_lanReady.size()))
+    {
+        return;
+    }
+
+    const bool ready = !_lanReady[static_cast<std::size_t>(slot)];
+    _lanReady[static_cast<std::size_t>(slot)] = ready;
+
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    writer.StartObject();
+    writer.Key("action");
+    writer.String("CHARACTER_READY");
+    writer.Key("slot");
+    writer.Int(slot);
+    writer.Key("ready");
+    writer.Bool(ready);
+    writer.EndObject();
+
+    sendLanPayload(buffer.GetString());
+    refreshMultiplayerPanel();
+}
+
 void CharacterSelectScene::onBack(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
+
+    if (_multiplayer && _lanSession != nullptr)
+    {
+        std::string error;
+        _lanSession->leaveRoom(error);
+        GameManager::getInstance().returnToMenu();
+        SceneRouter::goTo(GameState::MENU);
+        return;
+    }
+
     SceneRouter::goTo(GameState::MENU);
 }
 
@@ -336,6 +687,13 @@ void CharacterSelectScene::onKeyPressed(EventKeyboard::KeyCode code, Event* even
     else if (code == EventKeyboard::KeyCode::KEY_ENTER ||
              code == EventKeyboard::KeyCode::KEY_KP_ENTER)
     {
-        onContinue(nullptr);
+        if (_multiplayer)
+        {
+            onReady(nullptr);
+        }
+        else
+        {
+            onContinue(nullptr);
+        }
     }
 }

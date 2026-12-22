@@ -76,6 +76,7 @@ private:
     void redraw();
     void refreshText();
     void rebuildDescription();   // 把描述拆成"文字 + 数字"，数字单独染色
+    void buildKeywords();        // 卡牌关键字小标签（消耗 / 虚无 / 不可打出）
     void applyTransform();   // 按「选中 / 悬停」状态计算位置和缩放
 
     CardInstance _inst;
@@ -97,6 +98,10 @@ private:
     cocos2d::Label*    _name   = nullptr;
     cocos2d::Node*     _descLayer = nullptr;   // 描述区：一行行排布的文字/数字
     cocos2d::Label*    _type   = nullptr;
+
+    cocos2d::Node*      _keywordLayer = nullptr;   // 关键字小标签
+    bool                _hasKeywordTags = false;    // 有关键字标签时描述区要下移
+    cocos2d::LayerColor* _unplayableShade = nullptr;  // 不可打出的暗色遮罩
 
     cocos2d::EventListenerTouchOneByOne* _listener = nullptr;
 };

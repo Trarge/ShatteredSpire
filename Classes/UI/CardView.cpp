@@ -130,6 +130,21 @@ bool CardView::init(const CardInstance& inst,
     _type->setPosition(Vec2(kWidth * 0.5f, 14));
     addChild(_type, 2);
 
+    buildKeywords();
+
+    // 有关键字标签时，描述区下移一行
+    if (_hasKeywordTags)
+    {
+        _descLayer->setPosition(Vec2(8.0f, kHeight - 78.0f));
+    }
+
+    // 不可打出的牌：整张压一层暗色
+    if (_def.hasKeyword(CardKeyword::UNPLAYABLE))
+    {
+        _unplayableShade = LayerColor::create(Color4B(0, 0, 0, 110), kWidth, kHeight);
+        addChild(_unplayableShade, 8);
+    }
+
     refreshText();
     redraw();
 
@@ -152,6 +167,76 @@ bool CardView::init(const CardInstance& inst,
     _listener = listener;
 
     return true;
+}
+
+void CardView::buildKeywords()
+{
+    // 卡牌关键字：卡面底部的小标签（消耗 / 虚无 / 不可打出）
+    // XCOST 已经用费用显示成 "X"，这里不再重复
+    struct KeywordTag
+    {
+        CardKeyword keyword;
+        const char* text;
+        Color3B fg;
+        Color3B bg;
+    };
+
+    const KeywordTag tags[] = {
+        { CardKeyword::EXHAUST,    "消耗",     Color3B(255, 196, 120), Color3B(88, 52, 20) },
+        { CardKeyword::ETHEREAL,   "虚无",     Color3B(170, 210, 255), Color3B(28, 52, 88) },
+        { CardKeyword::UNPLAYABLE, "不可打出", Color3B(255, 150, 150), Color3B(80, 20, 20) },
+    };
+
+    struct Built
+    {
+        Label* label;
+        float width;
+        Color3B bg;
+    };
+
+    std::vector<Built> built;
+    float totalWidth = 0.0f;
+
+    for (const auto& tag : tags)
+    {
+        if (!_def.hasKeyword(tag.keyword))
+        {
+            continue;
+        }
+
+        auto label = Label::createWithSystemFont(tag.text, Theme::font(), 11);
+        label->setColor(tag.fg);
+
+        const float w = label->getContentSize().width + 8.0f;
+        built.push_back({ label, w, tag.bg });
+        totalWidth += w + 4.0f;
+    }
+
+    if (built.empty())
+    {
+        return;
+    }
+
+    _hasKeywordTags = true;
+    totalWidth -= 4.0f;   // 去掉最后一个间隙
+
+    _keywordLayer = Node::create();
+    _keywordLayer->setPosition(Vec2(kWidth * 0.5f, kHeight - 62.0f));
+    addChild(_keywordLayer, 9);   // 在不可打出的阴影之上，标签保持醒目
+
+    float x = -totalWidth * 0.5f;
+    for (const auto& item : built)
+    {
+        auto bg = LayerColor::create(Color4B(item.bg, 220), item.width, 16.0f);
+        bg->setPosition(Vec2(x, -8.0f));
+        _keywordLayer->addChild(bg, 0);
+
+        item.label->setAnchorPoint(Vec2(0.5f, 0.5f));
+        item.label->setPosition(Vec2(x + item.width * 0.5f, 0.0f));
+        _keywordLayer->addChild(item.label, 1);
+
+        x += item.width + 4.0f;
+    }
 }
 
 void CardView::refreshText()
@@ -183,7 +268,7 @@ void CardView::rebuildDescription()
 
     const float maxWidth   = kWidth - 16.0f;
     const float lineHeight = 16.0f;
-    const int   maxLines   = 5;
+    const int   maxLines   = _hasKeywordTags ? 4 : 5;
 
     float lineX = 0.0f;     // 本行已经排到的 x
     int   line  = 0;        // 当前行号

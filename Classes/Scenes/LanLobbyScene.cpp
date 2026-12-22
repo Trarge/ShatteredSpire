@@ -371,7 +371,32 @@ void LanLobbyScene::processNetworkEvents()
         }
         else if (event.type == network::NetworkEventType::GAME_STARTED)
         {
-            showStatus("房主已开始游戏");
+            // 房主点了开始：按开始配置建好多人槽位，进角色选择
+            auto& gm = GameManager::getInstance();
+            const auto& room = _lanSession->room();
+
+            int localSlot = 0;
+            for (std::size_t i = 0; i < room.players.size(); ++i)
+            {
+                if (room.players[i].playerId == _lanSession->localPlayerId())
+                {
+                    localSlot = static_cast<int>(i);
+                    break;
+                }
+            }
+
+            int count = static_cast<int>(room.players.size());
+            if (_lanSession->hasStartConfig() && _lanSession->startConfig().playerCount > 0)
+            {
+                count = static_cast<int>(_lanSession->startConfig().playerCount);
+            }
+            if (count < 1)
+            {
+                count = 1;
+            }
+
+            gm.beginCharacterSelection(count, localSlot);
+            SceneRouter::goTo(GameState::CHARACTER);
         }
         else if (event.type == network::NetworkEventType::NETWORK_ERROR)
         {
