@@ -1,28 +1,27 @@
 // ============================================================================
 // LanLobbyScene.cpp
 //
-// 后续实现：
-//   1. 输入或配置Node WebSocket服务器地址。
-//   2. 连接服务器。
-//   3. 创建房间并显示房间码。
-//   4. 输入房间码加入房间。
-//   5. 每帧消费LanSession::takeEvents。
-//   6. 刷新玩家列表、准备状态和房间码。
-//   7. 准备/取消准备和房主开始按钮。
-//   8. 显示连接失败、拒绝和断线提示。
-//   9. 开始后切换BattleScene。
-//   10. 返回主菜单时关闭WebSocket并离开房间。
+// 联机大厅：连接服务器 → 创建/加入房间 → 准备 → 房主开始。
+// 只通过 LanSession 操作网络，不直接碰 WebSocket 或战斗状态。
 // ============================================================================
 #include "Scenes/LanLobbyScene.h"
 
 #include "Core/GameManager.h"
 #include "Network/LanSession.h"
 #include "Scenes/SceneRouter.h"
+#include "UI/Theme.h"
 #include "ui/CocosGUI.h"
 
 #include <string>
 
 using namespace cocos2d;
+
+namespace
+{
+    const float kRowY      = 548.0f;   // 服务器/名字/连接 这一行
+    const float kPanelTop  = 480.0f;   // 中间两个面板的上沿
+    const float kRoomTop   = 300.0f;   // 房间面板的上沿
+}
 
 Scene* LanLobbyScene::createScene()
 {
@@ -39,8 +38,7 @@ bool LanLobbyScene::init()
         return false;
     }
 
-    _lanSession =
-        &GameManager::getInstance().lanSession();
+    _lanSession = &GameManager::getInstance().lanSession();
 
     buildUi();
     scheduleUpdate();
@@ -50,137 +48,173 @@ bool LanLobbyScene::init()
 
 void LanLobbyScene::buildUi()
 {
-    const auto size =
-        Director::getInstance()->getVisibleSize();
-    const auto origin =
-        Director::getInstance()->getVisibleOrigin();
-    const float centerX = origin.x + size.width * 0.5f;
+    const auto size   = Director::getInstance()->getVisibleSize();
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+    const float cx = origin.x + size.width * 0.5f;
 
-    auto background = LayerColor::create(
-        Color4B(22, 24, 30, 255),
-        size.width,
-        size.height);
-    background->setPosition(origin);
-    addChild(background, 0);
+    // ---- 背景 ----
+    auto bg = LayerColor::create(Color4B(18, 18, 24, 255), size.width, size.height);
+    bg->setPosition(origin);
+    addChild(bg, 0);
 
-    auto title = Label::createWithSystemFont(
-        "联机大厅",
-        "Arial",
-        42);
-    title->setPosition(centerX, origin.y + size.height - 60);
+    auto bgImage = Sprite::create("ui/battle/bg_battle.jpg");
+    if (bgImage != nullptr)
+    {
+        const Size s = bgImage->getContentSize();
+        bgImage->setScale(std::max(size.width / s.width, size.height / s.height));
+        bgImage->setPosition(cx, origin.y + size.height * 0.5f);
+        bgImage->setOpacity(50);
+        addChild(bgImage, 1);
+    }
+
+    // ---- 标题 ----
+    auto title = Label::createWithSystemFont("联机大厅", Theme::font(), 40);
+    title->setColor(Theme::gold());
+    title->enableOutline(Color4B(40, 26, 8, 255), 4);
+    title->setPosition(cx, origin.y + 600.0f);
     addChild(title, 2);
 
-    auto makeInput = [this](
-        const Size& inputSize,
-        const std::string& placeholder,
-        const Vec2& position,
-        int maxLength)
-    {
-        auto normal = ui::Scale9Sprite::create();
-        normal->setContentSize(inputSize);
-        normal->setColor(Color3B(48, 52, 62));
-
-        auto edit = ui::EditBox::create(inputSize, normal);
-        edit->setPlaceHolder(placeholder.c_str());
-        edit->setFontSize(20);
-        edit->setMaxLength(maxLength);
-        edit->setPosition(position);
-        addChild(edit, 3);
-
-        return edit;
-    };
-
-    _serverInput = makeInput(
-        Size(420, 42),
-        "ws://127.0.0.1:34567",
-        Vec2(centerX, origin.y + size.height - 145),
-        128);
+    // ---- 连接行：服务器 / 名字 / 连接 ----
+    addInputBox(Size(320, 38), "ws://127.0.0.1:34567",
+                Vec2(cx - 190.0f, kRowY), 128, &_serverInput);
     _serverInput->setText("ws://127.0.0.1:34567");
 
-    _nameInput = makeInput(
-        Size(300, 42),
-        "玩家名称",
-        Vec2(centerX, origin.y + size.height - 205),
-        32);
+    addInputBox(Size(160, 38), "玩家名称",
+                Vec2(cx + 110.0f, kRowY), 32, &_nameInput);
     _nameInput->setText("Player");
 
-    _roomCodeInput = makeInput(
-        Size(260, 42),
-        "输入房间码",
-        Vec2(centerX, origin.y + size.height - 330),
-        8);
+    addLabel("服务器", Vec2(cx - 430.0f, kRowY), 20, Theme::dim(), Vec2(0.0f, 0.5f));
+    addLabel("名字", Vec2(cx - 20.0f, kRowY), 20, Theme::dim(), Vec2(0.0f, 0.5f));
 
-    auto connectLabel =
-        Label::createWithSystemFont("连接服务器", "Arial", 24);
-    auto createLabel =
-        Label::createWithSystemFont("创建房间", "Arial", 24);
-    auto joinLabel =
-        Label::createWithSystemFont("加入房间", "Arial", 24);
-    auto backLabel =
-        Label::createWithSystemFont("返回主菜单", "Arial", 22);
-
-    _connectItem = MenuItemLabel::create(
-        connectLabel,
-        CC_CALLBACK_1(LanLobbyScene::onConnect, this));
-
-    _createItem = MenuItemLabel::create(
-        createLabel,
-        CC_CALLBACK_1(LanLobbyScene::onCreateRoom, this));
-
-    _joinItem = MenuItemLabel::create(
-        joinLabel,
-        CC_CALLBACK_1(LanLobbyScene::onJoinRoom, this));
-
-    auto backItem = MenuItemLabel::create(
-        backLabel,
-        CC_CALLBACK_1(LanLobbyScene::onBack, this));
-
-    auto menu = Menu::create(
-        _connectItem,
-        _createItem,
-        _joinItem,
-        backItem,
-        nullptr);
-
-    menu->setPosition(Vec2::ZERO);
+    auto connectLabel = Label::createWithSystemFont("连接服务器", Theme::font(), 22);
+    connectLabel->setColor(Theme::text());
+    _connectItem = MenuItemLabel::create(connectLabel, CC_CALLBACK_1(LanLobbyScene::onConnect, this));
+    auto menu = Menu::create(_connectItem, nullptr);
+    menu->setPosition(Vec2(cx + 300.0f, kRowY));
     addChild(menu, 4);
 
-    _connectItem->setPosition(
-        centerX,
-        origin.y + size.height - 260);
-
-    _createItem->setPosition(
-        centerX - 120,
-        origin.y + size.height - 390);
-
-    _joinItem->setPosition(
-        centerX + 140,
-        origin.y + size.height - 330);
-
-    backItem->setPosition(
-        origin.x + 100,
-        origin.y + 40);
-
-    _statusLabel = Label::createWithSystemFont(
-        "未连接",
-        "Arial",
-        20);
-    _statusLabel->setPosition(
-        centerX,
-        origin.y + 125);
+    // ---- 状态提示 ----
+    _statusLabel = Label::createWithSystemFont("未连接", Theme::font(), 18);
+    _statusLabel->setColor(Theme::dim());
+    _statusLabel->setPosition(cx, origin.y + 506.0f);
     addChild(_statusLabel, 3);
 
-    _roomInfoLabel = Label::createWithSystemFont(
-        "尚未加入房间",
-        "Arial",
-        20);
+    // ---- 左：创建房间 ----
+    addPanel(Vec2(cx - 420.0f, kPanelTop - 130.0f), Size(400, 130));
+    addLabel("创建房间", Vec2(cx - 390.0f, kPanelTop - 32.0f), 22, Theme::gold(), Vec2(0.0f, 0.5f));
+    addLabel("创建一个新房间，你会成为房主", Vec2(cx - 390.0f, kPanelTop - 66.0f), 16,
+             Theme::dim(), Vec2(0.0f, 0.5f));
+
+    auto createLabel = Label::createWithSystemFont("创建房间", Theme::font(), 24);
+    createLabel->setColor(Theme::text());
+    _createItem = MenuItemLabel::create(createLabel, CC_CALLBACK_1(LanLobbyScene::onCreateRoom, this));
+    auto createMenu = Menu::create(_createItem, nullptr);
+    createMenu->setPosition(Vec2(cx - 220.0f, kPanelTop - 100.0f));
+    addChild(createMenu, 4);
+
+    // ---- 右：加入房间 ----
+    addPanel(Vec2(cx + 20.0f, kPanelTop - 130.0f), Size(400, 130));
+    addLabel("加入房间", Vec2(cx + 50.0f, kPanelTop - 32.0f), 22, Theme::gold(), Vec2(0.0f, 0.5f));
+    addLabel("输入房主给的房间码", Vec2(cx + 50.0f, kPanelTop - 66.0f), 16,
+             Theme::dim(), Vec2(0.0f, 0.5f));
+
+    addInputBox(Size(190, 38), "房间码", Vec2(cx + 130.0f, kPanelTop - 100.0f), 8, &_roomCodeInput);
+
+    auto joinLabel = Label::createWithSystemFont("加入房间", Theme::font(), 24);
+    joinLabel->setColor(Theme::text());
+    _joinItem = MenuItemLabel::create(joinLabel, CC_CALLBACK_1(LanLobbyScene::onJoinRoom, this));
+    auto joinMenu = Menu::create(_joinItem, nullptr);
+    joinMenu->setPosition(Vec2(cx + 330.0f, kPanelTop - 100.0f));
+    addChild(joinMenu, 4);
+
+    // ---- 房间面板 ----
+    addPanel(Vec2(cx - 420.0f, origin.y + 96.0f), Size(840, 180));
+
+    _roomInfoLabel = Label::createWithSystemFont("尚未加入房间", Theme::font(), 20);
+    _roomInfoLabel->setColor(Theme::text());
     _roomInfoLabel->setAnchorPoint(Vec2(0.0f, 1.0f));
-    _roomInfoLabel->setPosition(
-        origin.x + 160,
-        origin.y + 300);
+    _roomInfoLabel->setPosition(cx - 390.0f, origin.y + 252.0f);
+    _roomInfoLabel->setWidth(450.0f);
+    _roomInfoLabel->setLineSpacing(4.0f);
     addChild(_roomInfoLabel, 3);
 
+    auto readyLabel = Label::createWithSystemFont("准备", Theme::font(), 24);
+    readyLabel->setColor(Theme::text());
+    _readyItem = MenuItemLabel::create(readyLabel, CC_CALLBACK_1(LanLobbyScene::onReady, this));
+    auto readyMenu = Menu::create(_readyItem, nullptr);
+    readyMenu->setPosition(Vec2(cx + 140.0f, origin.y + 140.0f));
+    addChild(readyMenu, 4);
+
+    auto startLabel = Label::createWithSystemFont("开始游戏", Theme::font(), 24);
+    startLabel->setColor(Theme::gold());
+    _startItem = MenuItemLabel::create(startLabel, CC_CALLBACK_1(LanLobbyScene::onStart, this));
+    auto startMenu = Menu::create(_startItem, nullptr);
+    startMenu->setPosition(Vec2(cx + 320.0f, origin.y + 140.0f));
+    addChild(startMenu, 4);
+
+    // ---- 返回 ----
+    auto backLabel = Label::createWithSystemFont("返回主菜单", Theme::font(), 22);
+    backLabel->setColor(Theme::dim());
+    auto backItem = MenuItemLabel::create(backLabel, CC_CALLBACK_1(LanLobbyScene::onBack, this));
+    auto backMenu = Menu::create(backItem, nullptr);
+    backMenu->setPosition(origin.x + 100.0f, origin.y + 40.0f);
+    addChild(backMenu, 4);
+
     refreshUi();
+}
+
+cocos2d::Label* LanLobbyScene::addLabel(const std::string& text, const Vec2& pos, int size,
+                                        const Color3B& color, const Vec2& anchor)
+{
+    auto label = Label::createWithSystemFont(text, Theme::font(), size);
+    label->setColor(color);
+    label->setAnchorPoint(anchor);
+    label->setPosition(pos);
+    addChild(label, 3);
+    return label;
+}
+
+void LanLobbyScene::addPanel(const Vec2& bottomLeft, const Size& size)
+{
+    auto panel = LayerColor::create(Color4B(30, 30, 40, 210), size.width, size.height);
+    panel->setPosition(bottomLeft);
+    addChild(panel, 2);
+
+    auto border = DrawNode::create();
+    border->drawRect(bottomLeft, Vec2(bottomLeft.x + size.width, bottomLeft.y + size.height),
+                     Color4F(Color3B(90, 84, 74)));
+    addChild(border, 3);
+}
+
+void LanLobbyScene::addInputBox(const Size& inputSize, const std::string& placeholder,
+                                const Vec2& position, int maxLength, ui::EditBox** out)
+{
+    // 背景框：EditBox 的 Scale9Sprite 没有贴图时不显示，单独画一个底
+    auto back = LayerColor::create(Color4B(48, 52, 62, 255), inputSize.width, inputSize.height);
+    back->setPosition(position.x - inputSize.width * 0.5f, position.y - inputSize.height * 0.5f);
+    addChild(back, 3);
+
+    auto border = DrawNode::create();
+    border->drawRect(Vec2(position.x - inputSize.width * 0.5f, position.y - inputSize.height * 0.5f),
+                     Vec2(position.x + inputSize.width * 0.5f, position.y + inputSize.height * 0.5f),
+                     Color4F(Color3B(100, 96, 110)));
+    addChild(border, 3);
+
+    auto normal = ui::Scale9Sprite::create();
+    normal->setContentSize(inputSize);
+
+    auto edit = ui::EditBox::create(inputSize, normal);
+    edit->setPlaceHolder(placeholder.c_str());
+    edit->setFontSize(20);
+    edit->setFontColor(Theme::text());
+    edit->setMaxLength(maxLength);
+    edit->setPosition(position);
+    addChild(edit, 4);
+
+    if (out != nullptr)
+    {
+        *out = edit;
+    }
 }
 
 void LanLobbyScene::onConnect(Ref* sender)
@@ -206,7 +240,6 @@ void LanLobbyScene::onConnect(Ref* sender)
     }
 
     std::string error;
-
     if (!_lanSession->connect(serverUrl, playerName, error))
     {
         showStatus(error, true);
@@ -228,7 +261,6 @@ void LanLobbyScene::onCreateRoom(Ref* sender)
     }
 
     std::string error;
-
     if (!_lanSession->createRoom(error))
     {
         showStatus(error, true);
@@ -249,9 +281,7 @@ void LanLobbyScene::onJoinRoom(Ref* sender)
     }
 
     const std::string roomCode =
-        _roomCodeInput->getText()
-            ? _roomCodeInput->getText()
-            : "";
+        _roomCodeInput->getText() ? _roomCodeInput->getText() : "";
 
     if (roomCode.empty())
     {
@@ -260,7 +290,6 @@ void LanLobbyScene::onJoinRoom(Ref* sender)
     }
 
     std::string error;
-
     if (!_lanSession->joinRoom(roomCode, error))
     {
         showStatus(error, true);
@@ -268,6 +297,44 @@ void LanLobbyScene::onJoinRoom(Ref* sender)
     }
 
     showStatus("正在加入房间...");
+}
+
+void LanLobbyScene::onReady(Ref* sender)
+{
+    CC_UNUSED_PARAM(sender);
+
+    const auto& room = _lanSession->room();
+    const auto* me = room.findPlayer(_lanSession->localPlayerId());
+    const bool ready = (me != nullptr) && me->ready;
+
+    std::string error;
+    if (!_lanSession->setReady(!ready, error))
+    {
+        showStatus(error, true);
+        return;
+    }
+
+    showStatus(ready ? "已取消准备" : "已准备");
+}
+
+void LanLobbyScene::onStart(Ref* sender)
+{
+    CC_UNUSED_PARAM(sender);
+
+    if (_lanSession->localPlayerId() != 0)
+    {
+        showStatus("只有房主可以开始游戏", true);
+        return;
+    }
+
+    std::string error;
+    if (!_lanSession->requestStart(error))
+    {
+        showStatus(error, true);
+        return;
+    }
+
+    showStatus("正在开始游戏...");
 }
 
 void LanLobbyScene::onBack(Ref* sender)
@@ -280,6 +347,7 @@ void LanLobbyScene::onBack(Ref* sender)
         _lanSession->leaveRoom(error);
     }
 
+    _lanSession->disconnect();
     GameManager::getInstance().returnToMenu();
     SceneRouter::goTo(GameState::MENU);
 }
@@ -323,30 +391,46 @@ void LanLobbyScene::refreshUi()
     const SessionState state = _lanSession->state();
 
     const bool connecting =
-        state == SessionState::CONNECTING
-        || state == SessionState::HANDSHAKING;
-
+        state == SessionState::CONNECTING || state == SessionState::HANDSHAKING;
     const bool connected =
-        state == SessionState::LOBBY
-        || state == SessionState::IN_GAME;
+        state == SessionState::LOBBY || state == SessionState::IN_GAME;
 
-    const bool hasRoom =
-        !_lanSession->room().roomCode.empty();
+    const auto& room = _lanSession->room();
+    const bool hasRoom = !room.roomCode.empty();
 
     if (_connectItem)
     {
-        _connectItem->setEnabled(
-            !connecting && !connected);
+        _connectItem->setEnabled(!connecting && !connected);
     }
-
     if (_createItem)
     {
         _createItem->setEnabled(connected && !hasRoom);
     }
-
     if (_joinItem)
     {
         _joinItem->setEnabled(connected && !hasRoom);
+    }
+
+    const auto* me = room.findPlayer(_lanSession->localPlayerId());
+    const bool isHost = (_lanSession->localPlayerId() == 0);
+
+    if (_readyItem)
+    {
+        _readyItem->setVisible(hasRoom);
+        _readyItem->setEnabled(hasRoom && !room.gameStarted);
+
+        // MenuItemLabel 内部的 Label 直接改文字
+        auto* inner = dynamic_cast<Label*>(_readyItem->getLabel());
+        if (inner != nullptr)
+        {
+            inner->setString((me != nullptr && me->ready) ? "取消准备" : "准备");
+        }
+    }
+
+    if (_startItem)
+    {
+        _startItem->setVisible(hasRoom && isHost);
+        _startItem->setEnabled(hasRoom && isHost && !room.gameStarted);
     }
 
     if (state == SessionState::LOBBY
@@ -363,7 +447,7 @@ void LanLobbyScene::refreshUi()
 
 void LanLobbyScene::refreshRoomInfo()
 {
-    if (!_roomInfoLabel || !_lanSession)
+    if (_roomInfoLabel == nullptr || _lanSession == nullptr)
     {
         return;
     }
@@ -376,38 +460,34 @@ void LanLobbyScene::refreshRoomInfo()
         return;
     }
 
-    std::string text =
-        "房间码：" + room.roomCode + "\n";
+    std::string text = "房间码：" + room.roomCode + "\n";
 
     for (const auto& player : room.players)
     {
-        text += std::to_string(player.playerId)
-            + "  " + player.name;
-
+        text += std::to_string(player.playerId) + "  " + player.name;
+        if (player.playerId == _lanSession->localPlayerId())
+        {
+            text += "  (你)";
+        }
         if (player.ready)
         {
             text += "  [已准备]";
         }
-
         text += "\n";
     }
 
     _roomInfoLabel->setString(text);
 }
 
-void LanLobbyScene::showStatus(
-    const std::string& text,
-    bool error)
+void LanLobbyScene::showStatus(const std::string& text, bool error)
 {
-    if (!_statusLabel)
+    if (_statusLabel == nullptr)
     {
         return;
     }
 
     _statusLabel->setString(text);
-    _statusLabel->setColor(
-        error ? Color3B(255, 120, 120)
-        : Color3B(210, 230, 180));
+    _statusLabel->setColor(error ? Color3B(255, 120, 120) : Color3B(210, 230, 180));
 }
 
 void LanLobbyScene::onExit()

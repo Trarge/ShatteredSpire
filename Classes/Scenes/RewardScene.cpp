@@ -474,5 +474,6 @@ void RewardScene::closeUnclaimedDialog()
 
 void RewardScene::goNext()
 {
-    SceneRouter::goTo(_bossDefeated ? GameState::MENU : GameState::MAP);
+    // Boss 关：进通关结算；普通关：回地图继续
+    SceneRouter::goTo(_bossDefeated ? GameState::GAME_OVER : GameState::MAP);
 }

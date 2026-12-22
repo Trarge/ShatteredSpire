@@ -34,6 +34,9 @@ bool GameoverScene::init()
         return false;
     }
 
+    // 胜/败判定：Boss 已击败 = 通关
+    _victory = GameManager::getInstance().getRunState().map.progress().bossDefeated;
+
     buildBackground();
     buildStats();
 
@@ -69,14 +72,17 @@ void GameoverScene::buildBackground()
         this->addChild(bg, -2);
     }
 
-    auto title = Label::createWithSystemFont("游戏结束", Theme::font(), 52);
-    title->setColor(Theme::hp());
-    title->enableOutline(Color4B(40, 10, 10, 255), 5);
+    auto title = Label::createWithSystemFont(_victory ? "通关！" : "游戏结束",
+                                             Theme::font(), 52);
+    title->setColor(_victory ? Theme::gold() : Theme::hp());
+    title->enableOutline(_victory ? Color4B(40, 30, 10, 255) : Color4B(40, 10, 10, 255), 5);
     title->enableShadow(Color4B(0, 0, 0, 200), Size(4, -4), 6);
     title->setPosition(origin.x + 480.0f, origin.y + 566.0f);
     this->addChild(title, 4);
 
-    auto subtitle = Label::createWithSystemFont("本局冒险到此结束", Theme::font(), 20);
+    auto subtitle = Label::createWithSystemFont(_victory ? "恭喜通关，本局冒险圆满结束"
+                                                         : "本局冒险到此结束",
+                                                Theme::font(), 20);
     subtitle->setColor(Theme::dim());
     subtitle->setPosition(origin.x + 480.0f, origin.y + 516.0f);
     this->addChild(subtitle, 4);
