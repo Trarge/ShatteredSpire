@@ -19,6 +19,8 @@ const roomManager = new RoomManager();
 // WebSocket连接 -> { name, room }
 const contexts = new Map();
 
+// 为后台日志生成简短摘要，只保留排查协议所需字段（动作、序号、玩家、卡牌等）。
+// 不会序列化整份 RunState / snapshot，避免日志刷屏和泄露完整卡组。
 function summarizePacket(message) {
     if (!message || typeof message !== "object") {
         return "";
@@ -53,6 +55,8 @@ function summarizePacket(message) {
     return "";
 }
 
+// 记录一条收发日志。调用位置：sendObject() 发送前、handleMessage() 收到并
+// 基础校验后。NETWORK_LOG=0 可以关闭，便于自动化测试保持安静。
 function logPacket(direction, socket, message) {
     if (process.env.NETWORK_LOG === "0") {
         return;

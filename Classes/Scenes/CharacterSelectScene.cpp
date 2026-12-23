@@ -350,6 +350,9 @@ void CharacterSelectScene::processNetworkState()
     auto& gm = GameManager::getInstance();
     auto& bridge = gm.networkBattleBridge();
     auto& selection = gm.characterSelect();
+    // 1) 从 Bridge 接收房主广播的权威槽位状态；
+    // 2) 写回 CharacterSelect 以便背景/名字同步显示；
+    // 3) 收到 COMPLETE 后所有人用同一 seed 进入地图。
     bridge.pollCharacterSelection(*_lanSession);
 
     const auto& slots = bridge.characterSlots();
@@ -524,6 +527,7 @@ void CharacterSelectScene::onReady(Ref* sender)
         return;
     }
     auto& bridge = GameManager::getInstance().networkBattleBridge();
+    // 本地只负责翻转按钮意图；角色是否已选、全员是否完成由房主校验。
     bridge.setCharacterReady(*_lanSession, !bridge.localReady());
     refreshMultiplayerPanel();
 }
@@ -534,6 +538,7 @@ void CharacterSelectScene::onBack(Ref* sender)
 
     if (_multiplayer && _lanSession != nullptr)
     {
+        // 返回会放弃这次尚未开始的联机局，所以必须先离开房间再回主菜单。
         GameManager::getInstance().leaveGameToMenu();
         SceneRouter::goTo(GameState::MENU);
         return;

@@ -81,6 +81,7 @@ void RewardScene::update(float dt)
     if (!_networkReward || _lanSession == nullptr) return;
     auto& gm = GameManager::getInstance();
     auto& bridge = gm.networkBattleBridge();
+    // 奖励阶段只收房主的 RUN_STATE（含权威卡牌 uid）和定向拒绝。
     bridge.pollReward(*_lanSession, gm.getRunState());
     bridge.takeRunStateRefresh();
     std::string notice;
@@ -338,6 +339,7 @@ void RewardScene::openCardPicker()
         auto& gm = GameManager::getInstance();
         if (_networkReward && _lanSession != nullptr)
         {
+            // 联机三选一不直接改本地牌组；房主验证后广播 RUN_STATE 再覆盖本地。
             const auto& chosen = _offered[static_cast<std::size_t>(_selected)];
             const auto result = gm.networkBattleBridge().chooseRewardCard(
                 *_lanSession, gm.getRunState(), chosen.defId, chosen.upgraded);

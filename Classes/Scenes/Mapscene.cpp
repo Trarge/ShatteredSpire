@@ -131,6 +131,7 @@ void MapScene::update(float dt)
         return;
     }
 
+    // 每帧收房主广播的 RunState/outcome；成员不在这里计算节点规则。
     bridge.pollMap(gm.lanSession(), gm.getRunState());
     if (bridge.takeRunStateRefresh())
     {
@@ -188,6 +189,8 @@ void MapScene::buildTopBar()
             showToast(StringUtils::format("牌组共 %d 张（战斗中可查看）",
                                           static_cast<int>(state.deck.size())));
         },
+        // 顶栏菜单既可能是单机返回，也可能是联机退出；统一清理房间和连接，
+        // 否则再次进入 LAN_LOBBY 时 LanSession 仍会停留在 IN_GAME。
         [this]() {
             GameManager::getInstance().leaveGameToMenu();
             SceneRouter::goTo(GameState::MENU);
@@ -361,6 +364,7 @@ void MapScene::enterNode(int nodeId)
     auto& bridge = gm.networkBattleBridge();
     if (bridge.active())
     {
+        // 成员只提交选择；房主通过 MAP_SELECT_NODE 处理，并广播 RUN_STATE。
         if (!bridge.isHost())
         {
             bridge.requestMapNode(gm.lanSession(), gm.getRunState(), nodeId);
@@ -383,6 +387,7 @@ void MapScene::enterNode(int nodeId)
 
 void MapScene::applyMapOutcome(const MapNodeOutcome& outcome)
 {
+    // 房主和成员拿到同一份 outcome 后都由这里决定留在 MAP 还是切到战斗。
     if (!outcome.accepted)
     {
         showToast("这个节点现在走不了");

@@ -378,6 +378,7 @@ void BattleScene::buildPauseMenu()
 
     auto backLabel = Label::createWithSystemFont("返回主菜单", Theme::font(), 24);
     backLabel->setColor(Theme::text());
+    // 战斗暂停菜单也走统一退出：先 LEAVE 房间并断开，再切回主菜单。
     auto backItem = MenuItemLabel::create(backLabel, [this](Ref*) {
         GameManager::getInstance().leaveGameToMenu();
         SceneRouter::goTo(GameState::MENU);
@@ -958,6 +959,8 @@ void BattleScene::refreshStats()
 
 void BattleScene::update(float dt)
 {
+    // 联机战斗每帧先拉取 Bridge：成员在这里接收房主快照并刷新 UI；
+    // 房主在进入战斗的第一帧通过 pollBattle() 发出 BATTLE_STATE。
     if (_networkBattle && _lanSession != nullptr && _battle)
     {
         auto& gm = GameManager::getInstance();
@@ -1974,6 +1977,8 @@ void BattleScene::onCardClicked(int handIndex)
         return;
     }
 
+    // 联机时出牌前检查房主是否已同步、是否还在等待上一个命令结果。
+    // 单机模式不会进入这个分支。
     if (_networkBattle)
     {
         const auto& bridge = GameManager::getInstance().networkBattleBridge();
@@ -2156,6 +2161,10 @@ void BattleScene::playSelected(int targetIndex)
 
     _battle->clearEvents();
 
+    // 出牌统一交给 Bridge：
+    // - 房主：Bridge 直接执行 Battle 并广播结果，本函数继续播放本地动画；
+    // - 成员：Bridge 只发送 PLAY_CARD 并返回 SUBMITTED，本函数立即返回，
+    //   真正的状态变化会等房主 PLAY_CARD_RESULT 到达后由 update() 应用。
     if (_networkBattle && _lanSession != nullptr)
     {
         auto& gm = GameManager::getInstance();
@@ -2392,6 +2401,7 @@ void BattleScene::onEndTurn(Ref* sender)
         return;
     }
 
+    // 结束回合的权限/等待状态检查；成员在这里只发送请求，不执行本地回合切换。
     if (_networkBattle && _lanSession != nullptr)
     {
         auto& gm = GameManager::getInstance();
@@ -2443,6 +2453,8 @@ void BattleScene::onEndTurn(Ref* sender)
         if (e.alive()) ++aliveBefore;
     }
 
+    // 房主真正执行 endTurn() 的位置。Bridge 会在执行后广播 END_TURN_RESULT，
+    // 后面的横幅和手牌动画仍由本场景负责；单机走原来的 else 分支。
     if (_networkBattle && _lanSession != nullptr)
     {
         auto& gm = GameManager::getInstance();
@@ -2618,6 +2630,7 @@ void BattleScene::showTurnBanner(const std::string& text, float delay, float hol
 void BattleScene::onBack(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
+    // 与暂停菜单保持同一清理顺序，防止残留的 IN_GAME 房间锁死大厅按钮。
     GameManager::getInstance().leaveGameToMenu();
     SceneRouter::goTo(GameState::MENU);
 }

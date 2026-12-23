@@ -221,7 +221,9 @@ public:
         _networkBattleBridge.reset();
     }
 
-    // 从地图/战斗/结算放弃当前对局时使用：先退出房间，再彻底断开连接。
+    // 从地图/战斗/选角/结算返回主菜单时使用：先退出房间，再彻底断开连接。
+    // 调用位置：MapScene 顶栏菜单、BattleScene 暂停/返回、CharacterSelectScene
+    // 返回键、GameoverScene 继续按钮。缺少这一步会让大厅仍认为本地在 IN_GAME。
     void leaveGameToMenu() {
         const auto state = _lanSession.state();
         if (state != network::SessionState::IDLE

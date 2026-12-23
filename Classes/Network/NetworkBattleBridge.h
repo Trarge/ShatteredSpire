@@ -58,11 +58,15 @@ public:
 
     NetworkBattleBridge() = default;
 
+    // 清空阶段、槽位、暂存消息和脏标记；由 GameManager 在退出/重开联机时调用。
     void reset();
 
     // 大厅收到 START 后调用；槽位顺序来自大厅的 room.players。
     void beginCharacterSelection(LanSession& session, int playerCount);
 
+    // ---- 各场景每帧调用的网络泵 ----
+    // 场景只负责调用对应 poll；从 LanSession 取事件、解析 JSON、更新状态
+    // 都由 Bridge 完成。pollBattle 会把房主快照写入传入的 Battle 镜像。
     void pollCharacterSelection(LanSession& session);
     void enterMapScene(LanSession& session, RunState& run);
     void pollMap(LanSession& session, RunState& run);
@@ -70,6 +74,9 @@ public:
     void pollReward(LanSession& session, RunState& run);
     void pollBattle(LanSession& session, RunState& run, Battle& battle);
 
+    // ---- 界面命令入口 ----
+    // 成员发送请求并返回 SUBMITTED；房主直接执行权威逻辑并返回 EXECUTED。
+    // 调用位置分别是 CharacterSelectScene / RewardScene / BattleScene。
     CommandResult selectCharacter(LanSession& session, const std::string& characterId);
     CommandResult setCharacterReady(LanSession& session, bool ready);
     bool takeRunStart(std::uint32_t& seed, std::vector<std::string>& characters);
@@ -93,10 +100,15 @@ public:
                                  RunState& run,
                                  Battle& battle);
 
+    // ---- 场景取走 Bridge 生成的 UI 通知 ----
+    // takeBattleRefresh：客户端快照已覆盖，BattleScene 需要 refreshHud()；
+    // takeVisualEvents：取出本次结果的事件副本用于动画；
+    // takeNotice：取出拒绝/连接提示并显示到状态栏。
     bool takeBattleRefresh();
     std::vector<BattleEvent> takeVisualEvents();
     bool takeNotice(std::string& notice);
 
+    // 只读状态查询：界面根据这些值显示按钮、阶段和等待状态，不直接改协议状态。
     bool active() const { return _stage != Stage::NONE; }
     bool isHost() const { return _localPlayerId == 0; }
     Stage stage() const { return _stage; }
@@ -110,6 +122,7 @@ public:
     std::string localCharacterId() const;
 
 private:
+    // 所有 poll 最终调用 handleGameMessage；它根据 action 分派到下面三个处理器。
     void handleGameMessage(LanSession& session,
                            const NetworkMessage& message,
                            RunState* run,
@@ -127,11 +140,13 @@ private:
                              Battle* battle,
                              const NetworkMessage& message);
 
+    // playerId 是网络编号，slot 是 Battle/RunState 的下标；房间缺号时两者不等。
     int slotOfPlayer(std::uint8_t playerId) const;
     std::uint8_t playerOfSlot(int slot) const;
     CharacterSlot* localSlotState();
     const CharacterSlot* localSlotState() const;
 
+    // 发送与广播工具：sendPayload 走 GAME_MESSAGE，sendToPlayer 走定向消息。
     bool sendPayload(LanSession& session, const std::string& payload);
     bool sendToPlayer(LanSession& session,
                       std::uint8_t playerId,
