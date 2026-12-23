@@ -221,6 +221,7 @@ void MainMenuScene::refreshSettingsButtons()
 
 void MainMenuScene::onContinueGame(Ref* sender)
 {
+    CC_UNUSED_PARAM(sender);
     std::string error;
     auto& gm = GameManager::getInstance();
     if (gm.continueSavedRun("", &error))
@@ -229,15 +230,10 @@ void MainMenuScene::onContinueGame(Ref* sender)
         return;
     }
 
-    // 存档损坏或不再有效：提示原因并删除坏档，避免每次启动都卡在这里
-    gm.clearSavedRun();
+    // 读取失败可能是暂时的，保留存档和继续游戏按钮，允许重试。
     if (_saveHint != nullptr)
     {
         _saveHint->setString("存档无法读取：" + error);
-    }
-    if (auto* item = dynamic_cast<MenuItem*>(sender))
-    {
-        item->setEnabled(false);
     }
 }
 
@@ -285,8 +281,16 @@ void MainMenuScene::buildNewGameDialog()
     auto okLabel = Label::createWithSystemFont("放弃进度，开始新游戏", Theme::font(), 20);
     okLabel->setColor(Theme::hp());          // 危险操作用红色
     auto okItem = MenuItemLabel::create(okLabel, [this](Ref*) {
-        GameManager::getInstance().clearSavedRun();
+        const bool cleared = GameManager::getInstance().clearSavedRun();
         hideNewGameConfirm();
+        if (!cleared)
+        {
+            if (_saveHint != nullptr)
+            {
+                _saveHint->setString("无法删除原存档，请检查文件权限或占用情况后重试。");
+            }
+            return;
+        }
         SceneRouter::goTo(GameState::CHARACTER);
     });
 
