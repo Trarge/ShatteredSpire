@@ -263,6 +263,40 @@ void testDisk(const RunState& run)
     expect(files->removeDirectory(dir) && !files->isDirectoryExist(dir), "Test directory left behind");
 }
 
+// 模拟从菜单反复续玩失败，保存原始文件内容供玩家修复后重试。
+void testContinueFailureProtection(const std::string& path, const std::string& original)
+{
+    auto& game = GameManager::getInstance();
+    auto* files = cocos2d::FileUtils::getInstance();
+    const RunState before = game.getRunState();
+    const auto session = game.lanSession().state();
+    auto reject = [&](const std::string& text, const char* message) {
+        expect(files->writeStringToFile(text, path), "Cannot write unreadable save");
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            std::string error;
+            expect(!game.continueSavedRun(path, &error) && !error.empty(), message);
+            expect(game.hasSavedRun(path) && files->getStringFromFile(path) == text,
+                   "Failed continue removed or changed the save");
+            expect(game.getState() == GameState::MENU && game.lanSession().state() == session,
+                   "Failed continue changed the menu or LAN session");
+            expectSameRun(before, game.getRunState());
+        }
+    };
+
+    reject("{broken", "Corrupt JSON accepted on continue");
+    rapidjson::Document doc;
+    doc.Parse(original.c_str());
+    expect(!doc.HasParseError(), "Cannot parse the original checkpoint");
+    doc["version"].SetInt(RunSave::kFormatVersion + 1);
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    doc.Accept(writer);
+    reject(buffer.GetString(), "Unsupported save version accepted on continue");
+
+    // 在同一路径恢复有效内容，后续正常续玩断言验证重试成功。
+    expect(files->writeStringToFile(original, path), "Cannot restore the valid checkpoint");
+}
+
 void testGameManagerSaveRestore()
 {
     auto& game = GameManager::getInstance();
@@ -292,6 +326,7 @@ void testGameManagerSaveRestore()
         expect(run.players.empty() && run.map.empty() && game.getState() == GameState::MENU,
                "Returning to menu did not clear the run");
         expect(game.hasSavedRun(path), "Returning to menu lost the save");
+        testContinueFailureProtection(path, original);
         game.getRng().reseed(17); // 刻意换种子，避免未重设随机源也能通过测试。
         error = "old error";
         expect(game.continueSavedRun(path, &error) && error.empty(), "Cannot resume checkpoint");
@@ -382,7 +417,7 @@ int main(int argc, char** argv)
         testDisk(run);
         std::cout << "[PASS] Disk round trip, overwrite, corrupt save, write/rename failures and cleanup\n";
         testGameManagerSaveRestore();
-        std::cout << "[PASS] GameManager checkpoint, map and RNG restore, 6 save/resume rejections and cleanup\n";
+        std::cout << "[PASS] GameManager checkpoint, failed continue preserves files, retry, map and RNG restore, 6 save/resume rejections and cleanup\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';
         return EXIT_FAILURE;
