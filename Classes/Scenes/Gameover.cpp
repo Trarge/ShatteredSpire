@@ -114,7 +114,7 @@ void GameoverScene::buildStats()
         return;
     }
 
-    const auto& me = run.local();
+    const auto& me = GameManager::getInstance().localRunPlayer();
 
     struct StatRow
     {
@@ -154,5 +154,7 @@ void GameoverScene::buildStats()
 void GameoverScene::onContinue(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
+    // 通关/失败结算已经结束本局；同时释放可能仍占用的联机房间。
+    GameManager::getInstance().leaveGameToMenu();
     SceneRouter::goTo(GameState::MENU);
 }

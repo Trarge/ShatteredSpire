@@ -1207,3 +1207,296 @@ Node必须验证：
 10. 向每名玩家定向发送自己的`HAND_STATE`。
 
 当前C++`BattleEvent`只记录两种伤害事件，因此后续必须扩展事件类型，覆盖所有卡牌效果。
+
+---
+
+## 11. 当前 C++ `NetworkBattleBridge` 的实际协议
+
+> 本节是当前代码已经落地的版本。旧的第 10 节保留了早期设想，其中“私有手牌”
+> 和“客户端再等待 `HAND_STATE`”已不再使用：当前合作模式所有玩家手牌公开，
+> 每次房主结果都直接携带完整公开 `snapshot`。
+
+### 11.1 统一信封
+
+客户端发给房主的消息：
+
+```json
+{
+  "type": "GAME_MESSAGE",
+  "payload": {
+    "action": "动作名"
+  }
+}
+```
+
+Node 转发时只做两件事：
+
+1. 在消息外层写入真实的 `senderPlayerId`；
+2. 原样保留 `payload`。
+
+房主广播给所有其他成员时仍是 `GAME_MESSAGE`，Node 会把
+`senderPlayerId` 设为 `0`。房主发给单个成员的拒绝或提示使用
+`GAME_MESSAGE_TO`，并带 `targetPlayerId`。
+
+客户端提交身份相关动作时不发送 `slot`。房主只根据 Node 写入的
+`senderPlayerId` 找槽位，防止成员伪造别人的角色、准备状态或手牌。
+
+### 11.2 角色选择
+
+成员选择角色：
+
+```json
+{
+  "action": "SELECT_CHARACTER",
+  "characterId": "silent"
+}
+```
+
+成员准备或取消准备：
+
+```json
+{
+  "action": "CHARACTER_READY",
+  "ready": true
+}
+```
+
+房主验证后广播完整队伍状态：
+
+```json
+{
+  "action": "CHARACTER_SELECTION_STATE",
+  "players": [
+    {
+      "playerId": 0,
+      "name": "Host",
+      "characterId": "ironclad",
+      "ready": true
+    },
+    {
+      "playerId": 1,
+      "name": "Guest",
+      "characterId": "silent",
+      "ready": false
+    }
+  ]
+}
+```
+
+只有所有槽位都选了角色并且全部准备后，房主才广播一次：
+
+```json
+{
+  "action": "CHARACTER_SELECTION_COMPLETE",
+  "seed": 123456789,
+  "characters": ["ironclad", "silent"]
+}
+```
+
+`characters` 按房间槽位顺序排列，同时决定 `Battle` 的玩家下标和行动顺序。
+每个客户端收到完成消息后，使用同一 `seed` 和角色列表调用
+`GameManager::startRunWithCharacterIds()`，再进入地图。
+
+### 11.3 地图同步
+
+成员点击节点时发送：
+
+```json
+{
+  "action": "MAP_SELECT_NODE",
+  "nodeId": 3
+}
+```
+
+房主检查 `availableNextNodeIds()`，只让房主执行
+`RunState::enterMapNode()`，然后广播：
+
+```json
+{
+  "action": "RUN_STATE",
+  "reason": "MAP_NODE",
+  "run": {},
+  "outcome": {
+    "accepted": true,
+    "nodeId": 3,
+    "nodeType": "MONSTER",
+    "nextState": "BATTLE",
+    "bossDefeated": false,
+    "goldGranted": 0,
+    "healedPerPlayer": [],
+    "grantedRelics": []
+  }
+}
+```
+
+`run` 中包含种子、层数、每名玩家的角色/生命/金币/牌组/遗物、卡牌成长表
+和地图进度。成员收到后直接覆盖本地 `RunState`，不自己执行节点规则。
+
+`reason` 可能是：
+
+- `MAP_NODE`：真正推进了一个节点；
+- `MAP_SYNC`：进入地图或回到地图时的全量校准；
+- `REWARD_CARD`：房主接受了某名玩家的奖励卡牌。
+
+### 11.4 奖励卡牌
+
+当前奖励界面的三选一由本地生成选项，但最终入账由房主决定：
+
+```json
+{
+  "action": "REWARD_PICK_CARD",
+  "cardId": "pommel_strike",
+  "upgraded": false
+}
+```
+
+房主按真实 `senderPlayerId` 找到玩家，检查这张牌是否属于该角色奖励池、
+该玩家本场奖励是否已经领过，再创建带房主唯一 `cardUid` 的
+`CardInstance`，追加到权威牌组并广播 `RUN_STATE`。
+
+### 11.5 战斗指令
+
+出牌：
+
+```json
+{
+  "action": "PLAY_CARD",
+  "sequence": 17,
+  "handIndex": 3,
+  "targetIndex": 0
+}
+```
+
+结束回合：
+
+```json
+{
+  "action": "END_TURN",
+  "sequence": 18
+}
+```
+
+`targetIndex = -1` 表示不需要敌人目标。`sequence` 由发送方持续递增；
+房主按 `senderPlayerId` 分开记录，并拒绝重复或旧序号。
+
+房主依次检查：
+
+1. 发送者是否是房间里的真实玩家；
+2. `sequence` 是否重复；
+3. 战斗是否已经结束；
+4. 发送者对应槽位是否等于 `battle.activeIndex()`；
+5. `Battle::playCard()` 是否接受该手牌与目标。
+
+通过后房主执行唯一一份权威 `Battle`，并广播：
+
+```json
+{
+  "action": "PLAY_CARD_RESULT",
+  "sequence": 17,
+  "success": true,
+  "events": [],
+  "snapshot": {}
+}
+```
+
+结束回合使用相同结构，动作名是 `END_TURN_RESULT`。进入战斗后房主还会广播
+一次 `BATTLE_STATE`，它的 `sequence` 是 `0`，用于给成员建立初始镜像。
+
+### 11.6 战斗快照
+
+公开快照大意如下（省略了 `Character` 的完整属性）：
+
+```json
+{
+  "phase": "PLAYER",
+  "turn": 4,
+  "activeSlot": 1,
+  "activePlayerId": 1,
+  "players": [
+    {
+      "character": {
+        "uid": 4,
+        "id": "silent",
+        "name": "静默猎手",
+        "hp": 60,
+        "maxHp": 70,
+        "block": 5,
+        "energy": 2,
+        "strength": 1,
+        "vulnerable": 0,
+        "weak": 0,
+        "poison": 0,
+        "powers": { "metallicize": 3 }
+      },
+      "hand": [
+        { "cardId": "strike", "upgraded": false, "constModifier": 0, "cardUid": 501 }
+      ],
+      "draw": [],
+      "discard": [],
+      "exhaust": [],
+      "relics": []
+    }
+  ],
+  "enemies": [
+    {
+      "defId": "cultist",
+      "name": "邪教徒",
+      "maxHp": 120,
+      "hp": 90,
+      "block": 0,
+      "strength": 0,
+      "vulnerable": 0,
+      "weak": 0,
+      "poison": 1,
+      "damageMultiplier": 2
+    }
+  ],
+  "run": {}
+}
+```
+
+成员通过 `Battle::applyNetworkMirror()` 用快照直接覆盖只读镜像，不会执行
+`playCard()` 或 `endTurn()`。`run` 也在快照内，所以生命、遗物、卡牌永久成长
+和牌组不会因为客户端没有跑规则而落后。
+
+当前 `events` 与现有 `BattleEvent::Type` 一致，包含：
+
+```text
+ENEMY_HIT / PLAYER_HIT / PLAYER_HP_LOSS / BLOCK_GAINED /
+HEALED / STATUS_APPLIED / CARDS_DRAWN / RELIC_TRIGGERED
+```
+
+多效果卡牌不依赖客户端重新计算。无论一次卡牌有几个效果，最终状态都以
+`snapshot` 为准；`events` 只供当前战斗 UI 播放已有动画。若以后需要逐效果
+动画，应先扩展 `BattleEvent`，再由 Bridge 自动带上，不需要修改 Node。
+
+### 11.7 拒绝
+
+成员命令失败时，房主通过 `GAME_MESSAGE_TO` 只通知该成员：
+
+```json
+{
+  "action": "ACTION_REJECTED",
+  "command": "PLAY_CARD",
+  "sequence": 17,
+  "reason": "NOT_YOUR_TURN"
+}
+```
+
+常见 `reason`：
+
+```text
+NOT_YOUR_TURN
+CARD_CANNOT_BE_PLAYED
+DUPLICATE_OR_STALE_COMMAND
+BATTLE_FINISHED
+NODE_NOT_AVAILABLE
+CARD_NOT_IN_REWARD_POOL
+```
+
+### 11.8 场景切换时的事件保留
+
+`LanSession` 一次可能交付同一帧到达的多条消息。例如地图切到战斗时，
+`RUN_STATE` 后面可能紧接着就是 `BATTLE_STATE`。Bridge 会把“属于下一个场景”
+的消息暂存到 `_deferredMessages`，由对应场景下一次 `poll...()` 继续处理，
+不会在地图场景里丢掉战斗快照。

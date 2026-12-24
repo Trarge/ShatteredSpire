@@ -19,11 +19,67 @@ const roomManager = new RoomManager();
 // WebSocket连接 -> { name, room }
 const contexts = new Map();
 
+// 为后台日志生成简短摘要，只保留排查协议所需字段（动作、序号、玩家、卡牌等）。
+// 不会序列化整份 RunState / snapshot，避免日志刷屏和泄露完整卡组。
+function summarizePacket(message) {
+    if (!message || typeof message !== "object") {
+        return "";
+    }
+
+    const payload = message.payload;
+
+    if (payload && typeof payload === "object") {
+        const fields = [];
+        if (payload.action !== undefined) fields.push(`action=${payload.action}`);
+        if (payload.sequence !== undefined) fields.push(`seq=${payload.sequence}`);
+        if (payload.characterId !== undefined) fields.push(`char=${payload.characterId}`);
+        if (payload.ready !== undefined) fields.push(`ready=${payload.ready}`);
+        if (payload.nodeId !== undefined) fields.push(`node=${payload.nodeId}`);
+        if (payload.handIndex !== undefined) fields.push(`hand=${payload.handIndex}`);
+        if (payload.targetIndex !== undefined) fields.push(`target=${payload.targetIndex}`);
+        if (payload.cardId !== undefined) fields.push(`card=${payload.cardId}`);
+        if (message.senderPlayerId !== undefined) {
+            fields.push(`from=${message.senderPlayerId}`);
+        }
+        if (message.targetPlayerId !== undefined) {
+            fields.push(`to=${message.targetPlayerId}`);
+        }
+        return fields.length > 0 ? ` ${fields.join(" ")}` : "";
+    }
+
+    if (Array.isArray(message.fields) && message.fields.length > 0) {
+        if (["ROOM_STATE", "START", "REJECT"].includes(message.type)) {
+            return ` fields=${message.fields.join(",")}`;
+        }
+    }
+    return "";
+}
+
+// 记录一条收发日志。调用位置：sendObject() 发送前、handleMessage() 收到并
+// 基础校验后。NETWORK_LOG=0 可以关闭，便于自动化测试保持安静。
+function logPacket(direction, socket, message) {
+    if (process.env.NETWORK_LOG === "0") {
+        return;
+    }
+
+    const context = getContext(socket);
+    const player = context && context.room
+        ? context.room.playerFor(socket)
+        : null;
+    const peer = socket._spirePeer || "unknown";
+    const playerId = player ? player.playerId : "-";
+
+    console.log(
+        `[net ${direction}] peer=${peer} player=${playerId} ${message.type}${summarizePacket(message)}`
+    );
+}
+
 function sendObject(socket, message) {
     if (socket.readyState !== WebSocket.OPEN) {
         return;
     }
 
+    logPacket("OUT", socket, message);
     socket.send(JSON.stringify(message));
 }
 
@@ -446,6 +502,8 @@ function handleMessage(socket, data, isBinary) {    //主要message处理函数
         message.fields = [];
     }
 
+    logPacket("IN", socket, message);
+
     switch (message.type) {
         case "HELLO":
             sendJson(socket, "WELCOME", [
@@ -504,6 +562,8 @@ server.on("listening", () => {
 server.on("connection", (socket, request) => {
     const remoteAddress =
         request.socket.remoteAddress || "unknown";
+
+    socket._spirePeer = remoteAddress;
 
     console.log(
         `Client connected from ${remoteAddress}`

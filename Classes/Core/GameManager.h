@@ -16,6 +16,7 @@
 #include "Core/RunSave.h"
 #include "Relic/RelicDatabase.h"
 #include "Network/LanSession.h"
+#include "Network/NetworkBattleBridge.h"
 
 #include <cstdint>
 #include <vector>
@@ -36,6 +37,7 @@ private:
     Rng rng;
     CharacterSelect _characterSelect;   // 角色选择状态（UI 只读/写入，不自己做规则）
     network::LanSession _lanSession;
+    network::NetworkBattleBridge _networkBattleBridge;
 
     // 初始化进入菜单
     GameManager() : currentState(GameState::MENU) {}
@@ -124,6 +126,15 @@ public:
         auto& db = CharacterDatabase::instance();
         if (!db.isLoaded()) db.load("data/characters/index.json");
         _characterSelect.reset(playerCount, localIndex, /*allowDuplicates=*/true);
+        if (_lanSession.state() == network::SessionState::IN_GAME
+            && _lanSession.hasStartConfig())
+        {
+            _networkBattleBridge.beginCharacterSelection(_lanSession, playerCount);
+        }
+        else
+        {
+            _networkBattleBridge.reset();
+        }
         currentState = GameState::CHARACTER;
     }
 
@@ -207,6 +218,24 @@ public:
         runState = RunState();
         currentState = GameState::MENU;
         _lanSession.disconnect();
+        _networkBattleBridge.reset();
+    }
+
+    // 从地图/战斗/选角/结算返回主菜单时使用：先退出房间，再彻底断开连接。
+    // 调用位置：MapScene 顶栏菜单、BattleScene 暂停/返回、CharacterSelectScene
+    // 返回键、GameoverScene 继续按钮。缺少这一步会让大厅仍认为本地在 IN_GAME。
+    void leaveGameToMenu() {
+        const auto state = _lanSession.state();
+        if (state != network::SessionState::IDLE
+            && state != network::SessionState::CLOSED)
+        {
+            if (!_lanSession.room().roomCode.empty())
+            {
+                std::string error;
+                _lanSession.leaveRoom(error);
+            }
+        }
+        returnToMenu();
     }
 
     RunState& getRunState() {
@@ -215,6 +244,21 @@ public:
 
     const RunState& getRunState() const {
         return runState;
+    }
+
+    // 联机时 RunState::players 的下标就是角色选择槽位，不能总看成 0 号玩家。
+    std::size_t localPlayerIndex() const {
+        const int slot = _characterSelect.localIndex();
+        return (slot >= 0 && static_cast<std::size_t>(slot) < runState.players.size())
+            ? static_cast<std::size_t>(slot) : 0;
+    }
+
+    PlayerRunState& localRunPlayer() {
+        return runState.at(localPlayerIndex());
+    }
+
+    const PlayerRunState& localRunPlayer() const {
+        return runState.at(localPlayerIndex());
     }
 
     // 洗牌、奖励、敌人意图都从这里取随机数。
@@ -230,6 +274,16 @@ public:
     const network::LanSession& lanSession() const
     {
         return _lanSession;
+    }
+
+    network::NetworkBattleBridge& networkBattleBridge()
+    {
+        return _networkBattleBridge;
+    }
+
+    const network::NetworkBattleBridge& networkBattleBridge() const
+    {
+        return _networkBattleBridge;
     }
 };
 

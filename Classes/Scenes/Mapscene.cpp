@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "Core/GameManager.h"
+#include "Network/LanSession.h"
+#include "Network/NetworkBattleBridge.h"
 #include "Map/Map.h"
 #include "Scenes/SceneRouter.h"
 #include "UI/Theme.h"
@@ -106,8 +108,49 @@ bool MapScene::init()
     // 联机或战斗未结算时 saveCurrentRun 会自行拒绝，这里不需要额外判断。
     GameManager::getInstance().saveCurrentRun();
 
+    {
+        auto& gm = GameManager::getInstance();
+        if (gm.networkBattleBridge().active())
+        {
+            gm.networkBattleBridge().enterMapScene(gm.lanSession(), gm.getRunState());
+        }
+    }
+
     refreshMap();
+    scheduleUpdate();
     return true;
+}
+
+void MapScene::update(float dt)
+{
+    CC_UNUSED_PARAM(dt);
+    auto& gm = GameManager::getInstance();
+    auto& bridge = gm.networkBattleBridge();
+    if (!bridge.active())
+    {
+        return;
+    }
+
+    // 每帧收房主广播的 RunState/outcome；成员不在这里计算节点规则。
+    bridge.pollMap(gm.lanSession(), gm.getRunState());
+    if (bridge.takeRunStateRefresh())
+    {
+        refreshTopBarValues();
+        refreshMap();
+    }
+
+    MapNodeOutcome outcome;
+    if (bridge.takeMapOutcome(outcome))
+    {
+        applyMapOutcome(outcome);
+        return;
+    }
+
+    std::string notice;
+    if (bridge.takeNotice(notice))
+    {
+        showToast(notice);
+    }
 }
 
 void MapScene::buildBackground()
@@ -134,15 +177,24 @@ void MapScene::buildBackground()
 void MapScene::buildTopBar()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
-    auto& run = GameManager::getInstance().getRunState();
+    auto& gm = GameManager::getInstance();
+    auto& run = gm.getRunState();
 
     _topBar = TopBar::create(
         [this]() {
-            const auto& state = GameManager::getInstance().getRunState().local();
+            auto& game = GameManager::getInstance();
+            const auto& runState = game.getRunState();
+            const int slot = game.characterSelect().localIndex();
+            const auto& state = runState.at(slot >= 0 ? static_cast<std::size_t>(slot) : 0);
             showToast(StringUtils::format("牌组共 %d 张（战斗中可查看）",
                                           static_cast<int>(state.deck.size())));
         },
-        [this]() { SceneRouter::goTo(GameState::MENU); });
+        // 顶栏菜单既可能是单机返回，也可能是联机退出；统一清理房间和连接，
+        // 否则再次进入 LAN_LOBBY 时 LanSession 仍会停留在 IN_GAME。
+        [this]() {
+            GameManager::getInstance().leaveGameToMenu();
+            SceneRouter::goTo(GameState::MENU);
+        });
     _topBar->setPosition(origin.x, origin.y + 592.0f);
     this->addChild(_topBar, 12);
 
@@ -151,10 +203,25 @@ void MapScene::buildTopBar()
         return;
     }
 
-    const auto& me = run.local();
+    const int slot = gm.characterSelect().localIndex();
+    const auto& me = run.at(slot >= 0 ? static_cast<std::size_t>(slot) : 0);
     _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
     _topBar->setGold(me.money);
     _topBar->setPotions(0);
+    _topBar->setDeckCount(static_cast<int>(me.deck.size()));
+    _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
+}
+
+void MapScene::refreshTopBarValues()
+{
+    if (_topBar == nullptr) return;
+    auto& gm = GameManager::getInstance();
+    const auto& run = gm.getRunState();
+    if (run.players.empty()) return;
+    const int slot = gm.characterSelect().localIndex();
+    const auto& me = run.at(slot >= 0 ? static_cast<std::size_t>(slot) : 0);
+    _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
+    _topBar->setGold(me.money);
     _topBar->setDeckCount(static_cast<int>(me.deck.size()));
     _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
 }
@@ -293,9 +360,34 @@ void MapScene::refreshMap()
 
 void MapScene::enterNode(int nodeId)
 {
-    auto& run = GameManager::getInstance().getRunState();
-    const MapNodeOutcome outcome = run.enterMapNode(nodeId);
+    auto& gm = GameManager::getInstance();
+    auto& bridge = gm.networkBattleBridge();
+    if (bridge.active())
+    {
+        // 成员只提交选择；房主通过 MAP_SELECT_NODE 处理，并广播 RUN_STATE。
+        if (!bridge.isHost())
+        {
+            bridge.requestMapNode(gm.lanSession(), gm.getRunState(), nodeId);
+            showToast("路线已发送，等待房主同步");
+            return;
+        }
+        if (!bridge.requestMapNode(gm.lanSession(), gm.getRunState(), nodeId))
+        {
+            std::string notice;
+            if (bridge.takeNotice(notice)) showToast(notice);
+            return;
+        }
+        MapNodeOutcome outcome;
+        if (bridge.takeMapOutcome(outcome)) applyMapOutcome(outcome);
+        return;
+    }
 
+    applyMapOutcome(gm.getRunState().enterMapNode(nodeId));
+}
+
+void MapScene::applyMapOutcome(const MapNodeOutcome& outcome)
+{
+    // 房主和成员拿到同一份 outcome 后都由这里决定留在 MAP 还是切到战斗。
     if (!outcome.accepted)
     {
         showToast("这个节点现在走不了");
@@ -313,10 +405,7 @@ void MapScene::enterNode(int nodeId)
     if (outcome.nodeType == MapNodeType::REST)
     {
         int healed = 0;
-        for (int value : outcome.healedPerPlayer)
-        {
-            healed += value;
-        }
+        for (int value : outcome.healedPerPlayer) healed += value;
         message = healed > 0
             ? StringUtils::format("休息：回复 %d 点生命", healed)
             : "休息：生命已满";
@@ -335,19 +424,8 @@ void MapScene::enterNode(int nodeId)
     }
 
     showToast(message);
-
-    // 营火/宝箱即时结算后落盘，保留最新血量与遗物
     GameManager::getInstance().saveCurrentRun();
-
-    // 顶部数值可能变了（回血 / 金币）
-    if (_topBar != nullptr)
-    {
-        const auto& me = run.local();
-        _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
-        _topBar->setGold(me.money);
-        _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
-    }
-
+    refreshTopBarValues();
     refreshMap();
 }
 
