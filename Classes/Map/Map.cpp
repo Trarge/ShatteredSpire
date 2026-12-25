@@ -232,7 +232,14 @@ bool DungeonMap::restoreProgress(int currentNodeId, bool currentNodeResolved, bo
             }
             previous = node;
         }
-        if (bossDefeated && (currentNodeId != _graph.bossNodeId || !currentNodeResolved)) return false;
+
+        // 只有已结算的 Boss 节点代表通关，两个方向都要校验。
+        const bool isBossNode = currentNodeId == _graph.bossNodeId;
+        const bool expectedBossDefeated = isBossNode && currentNodeResolved;
+        if (bossDefeated != expectedBossDefeated) return false;
+
+        // 路径末尾就是当前节点。宝箱、休整等非战斗节点进入时已结算。
+        if (!currentNodeResolved && !isBattleNode(previous->type)) return false;
     }
 
     MapProgress progress;

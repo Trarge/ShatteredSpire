@@ -99,7 +99,7 @@ void RewardScene::collectRewards()
     _bossDefeated = outcome.bossDefeated;
     if (_bossDefeated)
     {
-        gm.clearSavedRun();   // 通关：删除续玩存档
+        gm.clearSavedRunOnRunEnd();   // 仅清理单机通关存档
     }
 
     if (outcome.goldGranted > 0)
