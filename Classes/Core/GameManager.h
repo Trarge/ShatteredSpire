@@ -2,7 +2,8 @@
 //   auto& game = GameManager::getInstance();
 //   game.saveCurrentRun();                         // 节点结算后显式保存
 //   if (game.hasSavedRun()) game.continueSavedRun(); // 续玩成功后进入地图
-//   game.clearSavedRun();                          // 战败、通关或放弃本局时调用
+//   game.clearSavedRunOnRunEnd();                  // 仅单机战败或通关时自动清档
+//   game.clearSavedRun();                          // 菜单确认放弃单机进度
 #ifndef GAME_MANAGER_H
 #define GAME_MANAGER_H
 
@@ -34,11 +35,17 @@ private:
     GameState currentState;
     RunState runState;
     Rng rng;
+    bool _startedInLan = false;  // 断线后仍需保护原有单机档。
     CharacterSelect _characterSelect;   // 角色选择状态（UI 只读/写入，不自己做规则）
     network::LanSession _lanSession;
 
     // 初始化进入菜单
     GameManager() : currentState(GameState::MENU) {}
+
+    bool isLanSessionActive() const {
+        const auto state = _lanSession.state();
+        return state != network::SessionState::IDLE && state != network::SessionState::CLOSED;
+    }
 
     void grantStarterRelics() {
         const auto& database = RelicDatabase::instance();
@@ -103,6 +110,7 @@ public:
         if (seed == 0) seed = generateSeed();
         if (characterIds.empty()) return;
 
+        _startedInLan = isLanSessionActive() || characterIds.size() > 1;
         runState.resetPlayers(characterIds, initialHp, seed);
         for (auto& p : runState.players) {
             p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副，每张牌独立 uid
@@ -142,6 +150,7 @@ public:
             hps.push_back(d ? d->maxHp : 80);
         }
 
+        _startedInLan = isLanSessionActive() || characterIds.size() > 1;
         runState.resetPlayersWithHp(characterIds, hps, seed);
         for (auto& p : runState.players) {
             p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副
@@ -166,14 +175,18 @@ public:
         return RunSave::hasSaveFile(path);
     }
 
-    // 仅允许在单机节点间保存，校验失败时保留原存档。
-    bool saveCurrentRun(const std::string& path = "", std::string* outError = nullptr) const {
-        const auto session = _lanSession.state();
-        if (session != network::SessionState::IDLE && session != network::SessionState::CLOSED) {
+    // 地图可据此跳过联机和未结算节点，避免误报磁盘错误。
+    bool canSaveCurrentRun(std::string* outError = nullptr) const {
+        if (_startedInLan || isLanSessionActive()) {
             if (outError) *outError = "联机模式下不支持单机存档";
             return false;
         }
-        if (!validateSinglePlayerSaveState(runState, outError)) return false;
+        return validateSinglePlayerSaveState(runState, outError);
+    }
+
+    // 仅允许在单机节点间保存，校验失败时保留原存档。
+    bool saveCurrentRun(const std::string& path = "", std::string* outError = nullptr) const {
+        if (!canSaveCurrentRun(outError)) return false;
         return RunSave::saveToFile(runState, path, outError);
     }
 
@@ -186,10 +199,10 @@ public:
         }
 
         RunState loaded;
-        if (!RunSave::loadFromFile(loaded, path, outError)) return false;
-        if (!validateSinglePlayerSaveState(loaded, outError)) return false;
+        if (!RunSave::loadFromFile(loaded, path, outError, validateSinglePlayerSaveState)) return false;
 
         _lanSession.disconnect();
+        _startedInLan = false;
         runState = std::move(loaded);
         rng.reseed(runState.seed);
         currentState = GameState::MAP;
@@ -197,13 +210,21 @@ public:
         return true;
     }
 
-    // 删除本地存档，保留当前内存中的游戏进度。
+    // 战败和通关共用这个入口。联机局即使已经断开，也不能删除单机进度。
+    bool clearSavedRunOnRunEnd(const std::string& path = "") const {
+        if (_startedInLan || isLanSessionActive() || runState.players.size() != 1) return false;
+        if (!runState.isDead() && !runState.map.progress().bossDefeated) return false;
+        return clearSavedRun(path);
+    }
+
+    // 玩家在菜单确认放弃存档时调用，此时内存中可能没有进行中的游戏。
     bool clearSavedRun(const std::string& path = "") const {
         return RunSave::deleteSaveFile(path);
     }
 
     // 清空本局数据并回到主菜单。
     void returnToMenu() {
+        _startedInLan = false;
         runState = RunState();
         currentState = GameState::MENU;
         _lanSession.disconnect();

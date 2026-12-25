@@ -24,8 +24,10 @@ bool hasSaveFile(const std::string& path = "");
 // 先写入同目录的 .tmp 文件，确认写入完整后再替换正式存档。
 bool saveToFile(const RunState& run, const std::string& path = "", std::string* outError = nullptr);
 
-// 文件不存在或内容无效时返回 false，保留 outRun 原有状态。
-bool loadFromFile(RunState& outRun, const std::string& path = "", std::string* outError = nullptr);
+// 可选的会话校验在同步卡牌编号前执行。任一步失败都保留 outRun 和全局发牌编号。
+using SaveValidator = bool (*)(const RunState&, std::string* outError);
+bool loadFromFile(RunState& outRun, const std::string& path = "", std::string* outError = nullptr,
+                  SaveValidator validate = nullptr);
 
 // 尝试清理残留的 .tmp 文件，正式存档已不存在也视为删除成功。
 bool deleteSaveFile(const std::string& path = "");

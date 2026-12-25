@@ -13,6 +13,7 @@ USING_NS_CC;
 
 namespace
 {
+    const char* const kMapHint = "点击金色节点前进";
     const float kNodeRadius = 20.0f;   // 节点半径
     const float kRowGap     = 54.0f;   // 行间距
     const float kColGap     = 118.0f;  // 列间距
@@ -64,7 +65,7 @@ bool MapScene::init()
     this->addChild(_mapLayer, 5);
 
     // 提示与飘字
-    _hint = Label::createWithSystemFont("点击金色节点前进", Theme::font(), 16);
+    _hint = Label::createWithSystemFont(kMapHint, Theme::font(), 16);
     _hint->setColor(Theme::dim());
     _hint->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                        Director::getInstance()->getVisibleOrigin().y + 44.0f);
@@ -103,8 +104,7 @@ bool MapScene::init()
     _eventDispatcher->addEventListenerWithSceneGraphPriority(listener, _mapLayer);
 
     // 进入地图就是一个干净的检查点：开局、领完奖励回地图、读档后都会经过这里。
-    // 联机或战斗未结算时 saveCurrentRun 会自行拒绝，这里不需要额外判断。
-    GameManager::getInstance().saveCurrentRun();
+    saveCheckpoint();
 
     refreshMap();
     return true;
@@ -169,6 +169,23 @@ Vec2 MapScene::nodePosition(int row, int col) const
     const float x = origin.x + 480.0f + (static_cast<float>(col) - (cols - 1) * 0.5f) * kColGap;
     const float y = origin.y + kBottomY + static_cast<float>(row) * kRowGap;
     return Vec2(x, y);
+}
+
+void MapScene::saveCheckpoint()
+{
+    auto& game = GameManager::getInstance();
+    if (!game.canSaveCurrentRun()) return;
+
+    // 使用底部常驻提示，避免覆盖宝箱和休息的飘字。下一次存档成功后恢复。
+    std::string error;
+    if (!game.saveCurrentRun("", &error))
+    {
+        _hint->setString("自动存档失败（" + error + "），请检查磁盘空间和写入权限");
+        _hint->setColor(Theme::gold());
+        return;
+    }
+    _hint->setString(kMapHint);
+    _hint->setColor(Theme::dim());
 }
 
 void MapScene::refreshMap()
@@ -337,7 +354,7 @@ void MapScene::enterNode(int nodeId)
     showToast(message);
 
     // 营火/宝箱即时结算后落盘，保留最新血量与遗物
-    GameManager::getInstance().saveCurrentRun();
+    saveCheckpoint();
 
     // 顶部数值可能变了（回血 / 金币）
     if (_topBar != nullptr)

@@ -908,7 +908,7 @@ void BattleScene::refreshStats()
         if (!win && !_rewardScheduled)
         {
             _rewardScheduled = true;
-            GameManager::getInstance().clearSavedRun();   // 全员阵亡：本局结束，删除续玩存档
+            GameManager::getInstance().clearSavedRunOnRunEnd();   // 仅清理单机战败存档
             this->runAction(Sequence::create(
                 DelayTime::create(2.0f),
                 CallFunc::create([]() { SceneRouter::goTo(GameState::GAME_OVER); }),

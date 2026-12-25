@@ -294,6 +294,44 @@ void testFullRun()
     expect(restored.empty() && restored.progress().visitedNodeIds.empty(), "Reset clears both map and route");
 }
 
+void testRestoreNodeFlags()
+{
+    DungeonMap map;
+    map.generate(17);
+    const auto route = routeThrough(map.graph(), map.graph().bossNodeId);
+    expect(map.restoreProgress(route.back(), false, false, route) &&
+           !map.progress().currentNodeResolved && !map.progress().bossDefeated,
+           "An unfinished boss battle is a valid map state");
+
+    // 先恢复到可继续选路的起点，检查失败后仍可沿原路线前进。
+    expect(map.restoreProgress(route.front(), true, false, {route.front()}), "Restore the first victory");
+
+    auto expectRejected = [&](const std::vector<int>& path, bool resolved, const char* message) {
+        const auto before = map.progress();
+        const auto next = map.availableNextNodeIds();
+        expect(!next.empty(), "The previous checkpoint should have an exit");
+        expect(!map.restoreProgress(path.back(), resolved, false, path), message);
+        const auto& after = map.progress();
+        expect(after.currentNodeId == before.currentNodeId &&
+               after.currentNodeResolved == before.currentNodeResolved &&
+               after.bossDefeated == before.bossDefeated &&
+               after.visitedNodeIds == before.visitedNodeIds && map.availableNextNodeIds() == next,
+               "Rejected flags changed the previous checkpoint or its exits");
+    };
+    expectRejected(route, true, "A settled boss must be marked defeated");
+
+    // 使用同一条真实路线的前缀，只改变即时结算节点的结算标志。
+    std::vector<int> path;
+    for (int id : route) {
+        path.push_back(id);
+        const auto type = map.graph().findNode(id)->type;
+        if (type != MapNodeType::TREASURE && type != MapNodeType::REST) continue;
+        expectRejected(path, false, type == MapNodeType::TREASURE
+            ? "Treasure cannot be left unresolved" : "Rest cannot be left unresolved");
+        expect(map.restoreProgress(id, true, false, path), "Settled treasure and rest rooms should restore");
+    }
+}
+
 void testTreasureFallbackAndRestMinimum()
 {
     RunState run;
@@ -337,6 +375,7 @@ int main(int argc, char** argv)
     expect(EnemyDatabase::instance().load("data/enemies/index.json"), "Could not load enemy definitions");
     testOpeningEntryPoints();
     testFullRun();
+    testRestoreNodeFlags();
     testTreasureFallbackAndRestMinimum();
     std::cout << "Map generation, progression, and restore tests passed\n";
 }
