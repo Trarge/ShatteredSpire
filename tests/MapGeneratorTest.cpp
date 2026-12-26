@@ -340,9 +340,16 @@ void testTreasureFallbackAndRestMinimum()
     const int treasure = graph.nodesInRow(graph.totalRows / 2 - 1).front();
     const auto route = routeThrough(graph, treasure);
     const auto uid = run.players[0].uid;
-    expect(run.grantRelicRewards({{uid, "spire_shard_shield"}, {uid, "fire_lantern"}, {uid, "resonance_codex"},
-                                {uid, "soul_thorns"}, {uid, "raider_badge"}}) == RelicRewardResult::GRANTED,
-           "Preload the team with all non-boss reward relics");
+    // 逐档抽空普通奖励池，扩充遗物时无需手动维护一份 ID 列表。
+    Rng rng(17);
+    for (auto rarity : {RelicRarity::COMMON, RelicRarity::UNCOMMON, RelicRarity::RARE}) {
+        while (true) {
+            const auto id = RelicDatabase::instance().rollRelic(rng, run.allOwnedRelicIds(), rarity);
+            if (id.empty()) break;
+            expect(run.grantRelicRewards({{uid, id}}) == RelicRewardResult::GRANTED,
+                   "Each non-boss reward must be unique");
+        }
+    }
     const auto treasurePos = std::find(route.begin(), route.end(), treasure);
     const std::vector<int> beforeTreasure(route.begin(), treasurePos);
     expect(run.map.restoreProgress(beforeTreasure.back(), true, false, beforeTreasure), "Can load before treasure");

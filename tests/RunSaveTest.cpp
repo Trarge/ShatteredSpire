@@ -1,4 +1,5 @@
-﻿#include "Card/CardDatabase.h"
+﻿#include "Battle/Battle.h"
+#include "Card/CardDatabase.h"
 #include "Character/CharacterDatabase.h"
 #include "Core/GameManager.h"
 #include "Core/RunSave.h"
@@ -144,6 +145,28 @@ void testMemory(const RunState& run)
     expect(RunSave::deserialize(RunSave::serialize(newer), restored), "Second save rejected");
     expect(cards.makeInstance("strike").uid > card.uid, "UID must exceed the largest deck UID");
     expect(restored.players[1].deck.front().constModifier == 0, "Turn discounts must expire");
+}
+
+void testRelicProgress()
+{
+    RunState run;
+    run.reset("ironclad", 80, kSeed);
+    const auto uid = run.local().uid;
+    expect(run.grantRelicRewards({{uid, "pulse_gear"}, {uid, "blood_pendant"}}) == RelicRewardResult::GRANTED,
+           "Cannot grant V2 relics");
+    run.local().relics[0].counter = 2;
+    run.local().relics[1].used = true;
+
+    RunState restored;
+    expect(RunSave::deserialize(RunSave::serialize(run), restored), "Cannot restore V2 relics");
+    expectSameRun(run, restored);
+
+    // 跨战斗保留进度，但新战斗开始时应恢复每场一次的使用次数。
+    Battle next(restored, restored.seed);
+    next.addPlayersFromRun();
+    next.start();
+    expect(next.getEnergy() == 4 && restored.local().relics[0].counter == 0 &&
+           !restored.local().relics[1].used, "Relic progress lost or incorrectly reused after loading");
 }
 
 void testBadSaves(const RunState& run)
@@ -493,6 +516,7 @@ int main(int argc, char** argv)
         expect(CharacterDatabase::instance().load("data/characters/index.json"), "Could not load characters");
         const RunState run = makeRun();
         testMemory(run);
+        testRelicProgress();
         std::cout << "[PASS] Memory round trip, deterministic JSON, map and card UIDs\n";
         testBadSaves(run);
         std::cout << "[PASS] 6 invalid saves rejected without changing the original run\n";

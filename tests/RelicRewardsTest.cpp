@@ -3,8 +3,10 @@
 #include "Enemy/EnemyDatabase.h"
 #include "Relic/RelicDatabase.h"
 #include "platform/CCFileUtils.h"
+#include "json/document.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <initializer_list>
 #include <iostream>
@@ -71,20 +73,236 @@ void testDatabase()
     expect(instance.defId == "fire_lantern" && instance.counter == 0 && !instance.used,
            "A new relic should have zero count and an unused trigger");
 
-    const RelicId commonIds[] = {"spire_shard_shield", "fire_lantern"};
+    // 根据正式配置的顺序核对随机抽取，逐个排除直到奖池为空。
+    const auto json = cocos2d::FileUtils::getInstance()->getStringFromFile("data/relics/ch1_relics.json");
+    rapidjson::Document entries;
+    entries.Parse(json.c_str());
+    expect(entries.IsArray() && entries.Size() == 16, "Expected sixteen official relic definitions");
     Rng actual(123);
     Rng expected(123);
-    for (int index = 0; index < 16; ++index) {
-        expect(database.rollRelic(actual, {}, RelicRarity::COMMON) == commonIds[expected.range(0, 1)],
-               "Common drops should follow the JSON candidate order");
-    }
-    expect(database.rollRelic(actual, {"spire_shard_shield"}, RelicRarity::COMMON) == "fire_lantern",
-           "Excluded IDs should be removed from the pool");
-    expect(database.rollRelic(actual, {"spire_shard_shield", "fire_lantern"}, RelicRarity::COMMON).empty(),
-           "A depleted pool should return an empty ID");
+    auto checkPool = [&](RelicRarity rarity, std::size_t count) {
+        std::vector<RelicId> remaining;
+        for (const auto& entry : entries.GetArray()) {
+            const auto* def = database.find(entry["id"].GetString());
+            expect(def != nullptr, "Missing relic definition");
+            if (def->rarity == rarity) remaining.push_back(def->id);
+        }
+        expect(remaining.size() == count, "Wrong number of relics in pool");
+        std::vector<RelicId> excluded;
+        while (!remaining.empty()) {
+            const int index = expected.range(0, static_cast<int>(remaining.size()) - 1);
+            const auto id = database.rollRelic(actual, excluded, rarity);
+            expect(id == remaining[index], "Seeded drops must follow JSON order and exclude previous rewards");
+            excluded.push_back(id);
+            remaining.erase(remaining.begin() + index);
+        }
+        expect(database.rollRelic(actual, excluded, rarity).empty(), "Exhausted pool should be empty");
+    };
+    checkPool(RelicRarity::COMMON, 5);
+    checkPool(RelicRarity::UNCOMMON, 5);
+    checkPool(RelicRarity::RARE, 3);
+    checkPool(RelicRarity::BOSS, 1);
     expect(database.rollRelic(actual, {}, RelicRarity::STARTER).empty() &&
            database.rollRelic(actual, {}, RelicRarity::STARTER, "silent") == "shadow_watch",
            "Character-only pools should require the matching character");
+}
+
+void testInvalidDefinitions()
+{
+    auto& database = RelicDatabase::instance();
+    auto* files = cocos2d::FileUtils::getInstance();
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto dir = files->getWritablePath() + "RelicTest_" + std::to_string(stamp) + "/";
+    expect(!files->isDirectoryExist(dir) && files->createDirectory(dir), "Cannot create test directory");
+    const auto index = dir + "index.json";
+    expect(files->writeStringToFile(R"({"files":["bad.json"]})", index), "Cannot write test index");
+
+    // 每次只改变一个配置，失败后仍应能查询原数据库。
+    const char* invalid[] = {
+        R"("trigger":"ON_PLAYER_HP_LOSS","hpPercentAtMost":101)",
+        R"("trigger":"ON_PLAYER_HP_LOSS","hpPercentAtMost":-1)",
+        R"("trigger":"ON_BATTLE_START","threshold":2)",
+        R"("trigger":"ON_TURN_END","cardFilter":"ATTACK")",
+        R"("trigger":"ON_TURN_START","effects":[{"type":"FIXED_DAMAGE","scope":"SELF","value":1}])",
+        R"("trigger":"ON_TURN_START","effects":[{"type":"HEAL","scope":"ALL_ENEMIES","value":1}])",
+        R"("trigger":"ON_PICKUP","effects":[{"type":"DRAW","scope":"SELF","value":1}])"
+    };
+    for (const auto* fields : invalid) {
+        const auto json = std::string(R"([{"id":"invalid","rarity":"COMMON",)") + fields + "}]";
+        const bool written = files->writeStringToFile(json, dir + "bad.json");
+        if (!written || database.load(index) || !database.find("ember_amulet") || database.find("invalid")) {
+            files->removeDirectory(dir);
+            expect(false, fields);
+        }
+    }
+    expect(files->removeDirectory(dir), "Cannot remove temporary relic definitions");
+}
+
+void testPulseGear()
+{
+    RunState run;
+    run.resetPlayers({"ironclad", "silent"}, 80, 123);
+    expect(run.grantRelicRewards({{run.local().uid, "pulse_gear"}}) == RelicRewardResult::GRANTED,
+           "Cannot grant Pulse Gear");
+    const auto& relics = run.local().relics;
+    Battle first(run, run.seed);
+    first.addPlayersFromRun();
+    first.addEnemy(enemyWithHp("cultist", 48));
+    first.start();
+    expect(relics.front().counter == 1 && first.getEnergy() == 3, "First turn must only charge the gear");
+    first.endTurn();
+    expect(relics.front().counter == 1 && first.getEnergy() == 3, "Teammate turns must not charge the gear");
+    first.endTurn();
+    expect(relics.front().counter == 2 && first.getEnergy() == 3, "Second turn must only charge the gear");
+
+    Battle next(run, run.seed);
+    next.addPlayersFromRun();
+    next.addEnemy(enemyWithHp("cultist", 48));
+    next.start();
+    expect(relics.front().counter == 0 && next.getEnergy() == 4 && relicEvents(next, "pulse_gear", 0) == 1,
+           "Third personal turn should release the charge, even across battles");
+    next.endTurn();
+    next.endTurn();
+    expect(relics.front().counter == 1 && next.getEnergy() == 3, "Bonus should expire after one turn");
+}
+
+void testBloodPendant()
+{
+    // 邪教徒首击 6 点。奇数上限时不能把略高于半血的比例截断为 50%。
+    for (int maxHp : {79, 80}) {
+        RunState run;
+        run.reset("ironclad", maxHp, 123);
+        run.local().hp = 46;
+        expect(run.grantRelicRewards({{run.local().uid, "blood_pendant"}}) == RelicRewardResult::GRANTED,
+               "Cannot grant Blood Pendant");
+        Battle battle(run, run.seed);
+        battle.addPlayersFromRun();
+        battle.addEnemy(enemyWithHp("cultist", 48));
+        battle.start();
+        battle.endTurn();
+        expect(run.local().hp == (maxHp == 80 ? 46 : 40) &&
+               run.local().relics.front().used == (maxHp == 80), "Incorrect half-health boundary");
+    }
+
+    RunState run;
+    run.reset("ironclad", 80, 123);
+    const auto uid = run.local().uid;
+    expect(run.grantRelicRewards({{uid, "soul_thorns"}, {uid, "blood_pendant"}}) == RelicRewardResult::GRANTED,
+           "Cannot grant retaliation pair");
+    // 虱虫连续攻击两次，每次 5 点，反伤两次、回血一次。下一场重新可用。
+    for (int round = 0; round < 2; ++round) {
+        run.local().hp = 37;
+        Battle battle(run, run.seed);
+        battle.addPlayersFromRun();
+        battle.addEnemy(enemyWithHp("louse", 8));
+        battle.start();
+        battle.endTurn();
+        expect(run.local().hp == 33 && relicEvents(battle, "blood_pendant", 0) == 1 &&
+               relicEvents(battle, "soul_thorns", 0) == 2, "Pendant must heal once per battle");
+    }
+
+    for (bool shield : {false, true}) {
+        run.local().hp = 5;
+        if (shield) {
+            expect(run.grantRelicRewards({{uid, "spire_shard_shield"}}) == RelicRewardResult::GRANTED,
+                   "Cannot grant opening shield");
+        }
+        Battle battle(run, run.seed);
+        battle.addPlayersFromRun();
+        battle.addEnemy(enemyWithHp("cultist", 48));
+        battle.start();
+        battle.endTurn();
+        expect(run.local().hp == (shield ? 5 : 0) && relicEvents(battle, "blood_pendant", 0) == 0,
+               "Blocked or lethal damage must not trigger the pendant");
+    }
+}
+
+void testV2Combat()
+{
+    RunState run;
+    run.reset("ironclad", 80, 123);
+    const auto uid = run.local().uid;
+    expect(run.grantRelicRewards({{uid, "iron_gauntlet"}, {uid, "fire_lantern"},
+                                  {uid, "watcher_statue"}, {uid, "mist_censer"},
+                                  {uid, "war_horn"}}) == RelicRewardResult::GRANTED, "Cannot grant combat relics");
+    setDeck(run.local(), {"strike", "strike", "strike", "defend"});
+    Battle battle(run, run.seed);
+    battle.addPlayersFromRun();
+    battle.addEnemy(enemyWithHp("cultist", 80));
+    battle.addEnemy(enemyWithHp("cultist", 80));
+    battle.start();
+    expect(battle.activeCharacter().strength == 1 && battle.enemies()[0].weak == 1 &&
+           battle.enemies()[1].weak == 1, "Opening effects must reach all living targets");
+    play(battle, "strike", 0);
+    play(battle, "defend");
+    const int block = battle.getPlayerBlock();
+    play(battle, "strike", 0);
+    expect(battle.getEnergy() == 1 && battle.getPlayerBlock() == block &&
+           run.local().relics.front().counter == 2, "Lantern counts all cards, gauntlet only attacks");
+    play(battle, "strike", 0);
+    expect(battle.getPlayerBlock() == block + 4 && run.local().relics.front().counter == 0 &&
+           relicEvents(battle, "iron_gauntlet", 0) == 1, "Third attack should give four block");
+
+    RunState team;
+    team.resetPlayers({"ironclad", "silent"}, 80, 123);
+    expect(team.grantRelicRewards({{team.local().uid, "war_horn"}, {team.local().uid, "watcher_statue"}})
+           == RelicRewardResult::GRANTED, "Cannot grant team relics");
+    Battle pair(team, team.seed);
+    pair.addPlayersFromRun();
+    pair.addEnemy(enemyWithHp("jaw_worm", 44));
+    pair.start();
+    pair.endTurn();
+    expect(pair.characterAt(0).block == 2 && pair.characterAt(0).strength == 1 &&
+           pair.characterAt(1).strength == 1, "Horn buffs both players, statue protects its owner");
+    pair.endTurn();
+    expect(team.local().hp == 71 && pair.characterAt(0).strength == 1,
+           "Two block should absorb part of the eleven damage attack");
+}
+
+void testPrism()
+{
+    RunState run;
+    run.reset("ironclad", 80, 123);
+    expect(run.grantRelicRewards({{run.local().uid, "arcane_prism"}}) == RelicRewardResult::GRANTED,
+           "Cannot grant Arcane Prism");
+    setDeck(run.local(), {"ic_inflame", "ic_inflame", "ic_inflame", "ic_inflame",
+                          "ic_inflame", "ic_inflame", "ic_inflame", "ic_inflame"});
+    Battle battle(run, run.seed);
+    battle.addPlayersFromRun();
+    battle.addEnemy(enemyWithHp("cultist", 48));
+    battle.start();
+    play(battle, "ic_inflame");
+    expect(battle.hand().size() == 6, "First power should draw two cards");
+    play(battle, "ic_inflame");
+    expect(battle.hand().size() == 5 && relicEvents(battle, "arcane_prism", 0) == 1,
+           "Second power must not trigger Prism");
+}
+
+void testSigilKills()
+{
+    RunState run;
+    run.reset("ironclad", 80, 123);
+    const auto uid = run.local().uid;
+    run.local().hp = 50;
+    expect(run.grantRelicRewards({{uid, "thunder_sigil"}, {uid, "resonance_codex"}, {uid, "raider_badge"}})
+           == RelicRewardResult::GRANTED, "Cannot grant skill relics");
+    setDeck(run.local(), {"flex", "flex", "flex"});
+    Battle battle(run, run.seed);
+    battle.addPlayersFromRun();
+    battle.addEnemy(enemyWithHp("cultist", 5));
+    auto shielded = enemyWithHp("cultist", 10);
+    shielded.block = 2;
+    battle.addEnemy(shielded);
+    battle.start();
+    play(battle, "flex");
+    play(battle, "flex");
+    expect(battle.getPlayerBlock() == 3 && battle.enemies()[0].hp == 5,
+           "Codex should trigger before Sigil");
+    play(battle, "flex");
+    expect(battle.enemies()[0].hp == 0 && battle.enemies()[1].hp == 7 &&
+           battle.enemies()[1].block == 0, "Fixed damage hits all enemies and respects block");
+    expect(run.local().money == 12 && run.local().hp == 53 && relicEvents(battle, "raider_badge", 0) == 1,
+           "Sigil kill must reward its owner exactly once");
 }
 
 void testStarterGrants()
@@ -301,7 +519,13 @@ int main(int argc, char** argv)
     expect(CharacterDatabase::instance().load("data/characters/index.json"), "Could not load character definitions");
     expect(EnemyDatabase::instance().load("data/enemies/index.json"), "Could not load enemy definitions");
 
+    testInvalidDefinitions();
     testDatabase();
+    testPulseGear();
+    testBloodPendant();
+    testV2Combat();
+    testPrism();
+    testSigilKills();
     testStarterGrants();
     testRewardRules();
     testPickupAndEnergyCap();

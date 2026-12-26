@@ -21,6 +21,24 @@ bool matchesCard(RelicCardFilter filter, CardType type)
         || (filter == RelicCardFilter::POWER && type == CardType::POWER);
 }
 
+bool meetsHealthCondition(int hp, int maxHp, int percent)
+{
+    // 交叉相乘，避免奇数生命上限导致百分比截断。
+    return percent == 0 || (hp > 0 && 100LL * hp <= 1LL * maxHp * percent);
+}
+
+// 出牌和回合事件共用计数器。未达到阈值的进度由 RunState 跨战斗保留。
+bool advanceCounter(RelicInstance& instance, int threshold)
+{
+    if (threshold == 0) return true;
+    if (instance.counter < threshold - 1) {
+        ++instance.counter;
+        return false;
+    }
+    instance.counter = 0;
+    return true;
+}
+
 int passiveBonus(const std::vector<RelicInstance>& relics, int RelicDef::*value)
 {
     int total = 0;
@@ -116,19 +134,21 @@ void RelicSystem::trigger(Battle& battle, std::size_t ownerIndex, RelicTrigger e
 {
     if (ownerIndex >= battle.players.size()) return;
 
-    for (auto& instance : battle.players[ownerIndex].relics) {
+    // 同一事件统一使用触发瞬间的血量，避免反伤击杀回血改变后续遗物的判定。
+    auto& owner = battle.players[ownerIndex];
+    const int hp = owner.character.hp;
+    const int maxHp = owner.character.maxHp;
+    for (auto& instance : owner.relics) {
         const auto* def = findRelicDef(instance.defId);
         if (!def || def->trigger != event || (def->firstTurnOnly && turn != 1) ||
             (def->oncePerBattle && instance.used)) {
             continue;
         }
-        if (event == RelicTrigger::ON_CARD_PLAYED) {
-            if (!card || !matchesCard(def->cardFilter, card->type)) continue;
-            if (def->threshold > 0) {
-                if (++instance.counter < def->threshold) continue;
-                instance.counter = 0;
-            }
+        if (event == RelicTrigger::ON_CARD_PLAYED && (!card || !matchesCard(def->cardFilter, card->type))) {
+            continue;
         }
+        if (!meetsHealthCondition(hp, maxHp, def->hpPercentAtMost)) continue;
+        if (!advanceCounter(instance, def->threshold)) continue;
 
         // 先消耗本场触发次数，再执行可能引发其它遗物事件的效果。
         if (def->oncePerBattle) instance.used = true;
