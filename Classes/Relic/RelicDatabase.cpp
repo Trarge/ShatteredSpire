@@ -116,6 +116,24 @@ bool parseEffect(const Value& object, RelicTrigger trigger, RelicEffect& effect,
                   effect.type == RelicEffectType::APPLY_STATUS)) {
         return false;
     }
+    const bool targetsEnemy = effect.scope == RelicTargetScope::ATTACKER_ENEMY ||
+                              effect.scope == RelicTargetScope::ALL_ENEMIES ||
+                              effect.scope == RelicTargetScope::RANDOM_ENEMY;
+    if (trigger == RelicTrigger::ON_PICKUP &&
+        (effect.scope != RelicTargetScope::SELF ||
+         (effect.type != RelicEffectType::GAIN_GOLD && effect.type != RelicEffectType::MODIFY_MAX_HP))) {
+        error = "拾取效果只支持自身金币或最大生命值变化";
+        return false;
+    }
+    if (effect.type == RelicEffectType::APPLY_STATUS) {
+        if (targetsEnemy && effect.status == StatusType::DEXTERITY) {
+            error = "敌人不支持敏捷状态";
+            return false;
+        }
+    } else if (targetsEnemy != (effect.type == RelicEffectType::FIXED_DAMAGE)) {
+        error = "固定伤害仅适用于敌人，其他非状态效果仅适用于玩家";
+        return false;
+    }
     if (effect.scope == RelicTargetScope::ATTACKER_ENEMY && trigger != RelicTrigger::ON_PLAYER_HP_LOSS) {
         error = "ATTACKER_ENEMY 只适用于 ON_PLAYER_HP_LOSS";
         return false;
@@ -145,6 +163,7 @@ bool parseRelic(const Value& object, const std::string& pool, RelicDef& def, std
         !readEnum(object, "trigger", def.trigger, triggerNames, error) ||
         !readEnum(object, "cardFilter", def.cardFilter, cardFilterNames, error) ||
         !readField(object, "threshold", def.threshold, error) ||
+        !readField(object, "hpPercentAtMost", def.hpPercentAtMost, error) ||
         !readField(object, "firstTurnOnly", def.firstTurnOnly, error) ||
         !readField(object, "oncePerBattle", def.oncePerBattle, error) ||
         !readField(object, "passiveMaxEnergy", def.passiveMaxEnergy, error) ||
@@ -153,6 +172,25 @@ bool parseRelic(const Value& object, const std::string& pool, RelicDef& def, std
     }
     if (def.threshold < 0) {
         error = "threshold 不能为负数";
+        return false;
+    }
+
+    const bool cardEvent = def.trigger == RelicTrigger::ON_CARD_PLAYED;
+    const bool turnEvent = def.trigger == RelicTrigger::ON_TURN_START || def.trigger == RelicTrigger::ON_TURN_END;
+    if (def.threshold > 0 && !cardEvent && !turnEvent) {
+        error = "threshold 只适用于出牌、回合开始或回合结束";
+        return false;
+    }
+    if (!cardEvent && def.cardFilter != RelicCardFilter::ANY) {
+        error = "cardFilter 只适用于出牌事件";
+        return false;
+    }
+    if (def.hpPercentAtMost < 0 || def.hpPercentAtMost > 100) {
+        error = "hpPercentAtMost 必须在 0 到 100 之间";
+        return false;
+    }
+    if (def.hpPercentAtMost > 0 && (def.trigger == RelicTrigger::NONE || def.trigger == RelicTrigger::ON_PICKUP)) {
+        error = "hpPercentAtMost 只适用于战斗事件";
         return false;
     }
 

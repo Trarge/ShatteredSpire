@@ -35,6 +35,7 @@ private:
     void enterNode(int nodeId);
     void applyMapOutcome(const MapNodeOutcome& outcome);
     void showToast(const std::string& text);
+    void saveCheckpoint();
 
     cocos2d::Vec2 nodePosition(int row, int col) const;
 

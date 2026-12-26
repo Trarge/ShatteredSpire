@@ -10,6 +10,11 @@
 #include "json/stringbuffer.h"
 #include "platform/CCFileUtils.h"
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+#include "platform/win32/CCUtils-win32.h"
+#include <windows.h>
+#endif
+
 #include <algorithm>
 #include <cstdint>
 #include <exception>
@@ -76,6 +81,18 @@ std::string resolvePath(const std::string& path)
     if (dir.empty()) return {};
     if (dir.back() != '/' && dir.back() != '\\') dir += '/';
     return dir + "run_save.json";
+}
+
+bool replaceSaveFile(const std::string& temp, const std::string& target)
+{
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    // 引擎的 Win32 renameFile 会先删除旧档。改为同目录直接替换，移动失败时保留旧档。
+    const auto from = cocos2d::StringUtf8ToWideChar(temp);
+    const auto to = cocos2d::StringUtf8ToWideChar(target);
+    return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    return FileUtils::getInstance()->renameFile(temp, target);
+#endif
 }
 
 bool removeIfExists(const std::string& path)
@@ -263,7 +280,8 @@ std::string serialize(const RunState& run)
     return std::string(buffer.GetString(), buffer.GetSize());
 }
 
-bool deserialize(const std::string& jsonText, RunState& outRun, std::string* outError)
+static bool deserializeChecked(const std::string& jsonText, RunState& outRun,
+                               std::string* outError, SaveValidator validate)
 {
     if (jsonText.find('\0') != std::string::npos) return fail(outError, "JSON 含有非法的空字符");
     rapidjson::Document doc;
@@ -292,6 +310,7 @@ bool deserialize(const std::string& jsonText, RunState& outRun, std::string* out
     }
     if (!readPlayers(field(doc, "players"), parsed, outError)) return false;
     if (!readMap(field(doc, "map"), parsed, outError)) return false;
+    if (validate && !validate(parsed, outError)) return false;
 
     // 检查全部通过后，才更新全局发牌编号和调用方的整局数据。
     std::uint32_t maxCardUid = 0;
@@ -303,6 +322,11 @@ bool deserialize(const std::string& jsonText, RunState& outRun, std::string* out
     outRun = std::move(parsed);
     if (outError) outError->clear();
     return true;
+}
+
+bool deserialize(const std::string& jsonText, RunState& outRun, std::string* outError)
+{
+    return deserializeChecked(jsonText, outRun, outError, nullptr);
 }
 
 std::string defaultSavePath()
@@ -336,7 +360,7 @@ bool saveToFile(const RunState& run, const std::string& path, std::string* outEr
         removeIfExists(temp);
         return fail(outError, "临时存档写入失败或内容不完整");
     }
-    if (!files->renameFile(temp, target)) {
+    if (!replaceSaveFile(temp, target)) {
         removeIfExists(temp);
         return fail(outError, "无法替换正式存档");
     }
@@ -345,7 +369,7 @@ bool saveToFile(const RunState& run, const std::string& path, std::string* outEr
     return true;
 }
 
-bool loadFromFile(RunState& outRun, const std::string& path, std::string* outError)
+bool loadFromFile(RunState& outRun, const std::string& path, std::string* outError, SaveValidator validate)
 {
     const std::string target = resolvePath(path);
     if (target.empty()) return fail(outError, "无法确定存档路径");
@@ -355,7 +379,7 @@ bool loadFromFile(RunState& outRun, const std::string& path, std::string* outErr
 
     const std::string text = files->getStringFromFile(target);
     if (text.empty()) return fail(outError, "存档文件为空或读取失败");
-    return deserialize(text, outRun, outError);
+    return deserializeChecked(text, outRun, outError, validate);
 }
 
 bool deleteSaveFile(const std::string& path)

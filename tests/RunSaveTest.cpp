@@ -1,4 +1,5 @@
-﻿#include "Card/CardDatabase.h"
+﻿#include "Battle/Battle.h"
+#include "Card/CardDatabase.h"
 #include "Character/CharacterDatabase.h"
 #include "Core/GameManager.h"
 #include "Core/RunSave.h"
@@ -8,6 +9,11 @@
 #include "json/stringbuffer.h"
 #include "json/writer.h"
 #include "platform/CCFileUtils.h"
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+#include "platform/win32/CCUtils-win32.h"
+#include <windows.h>
+#endif
 
 #include <chrono>
 #include <cstdlib>
@@ -141,6 +147,28 @@ void testMemory(const RunState& run)
     expect(restored.players[1].deck.front().constModifier == 0, "Turn discounts must expire");
 }
 
+void testRelicProgress()
+{
+    RunState run;
+    run.reset("ironclad", 80, kSeed);
+    const auto uid = run.local().uid;
+    expect(run.grantRelicRewards({{uid, "pulse_gear"}, {uid, "blood_pendant"}}) == RelicRewardResult::GRANTED,
+           "Cannot grant V2 relics");
+    run.local().relics[0].counter = 2;
+    run.local().relics[1].used = true;
+
+    RunState restored;
+    expect(RunSave::deserialize(RunSave::serialize(run), restored), "Cannot restore V2 relics");
+    expectSameRun(run, restored);
+
+    // 跨战斗保留进度，但新战斗开始时应恢复每场一次的使用次数。
+    Battle next(restored, restored.seed);
+    next.addPlayersFromRun();
+    next.start();
+    expect(next.getEnergy() == 4 && restored.local().relics[0].counter == 0 &&
+           !restored.local().relics[1].used, "Relic progress lost or incorrectly reused after loading");
+}
+
 void testBadSaves(const RunState& run)
 {
     RunState original;
@@ -211,6 +239,21 @@ void testFiles(const RunState& run, const std::string& path)
     expect(RunSave::loadFromFile(out, path, &error) && error.empty(), "Old save lost after failed write");
     expectSameRun(run, out);
 
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+    // 允许写入和回读，但禁止移动临时文件，复现“先删旧档再重命名”导致的丢档。
+    const auto tempName = cocos2d::StringUtf8ToWideChar(temp);
+    HANDLE lock = CreateFileW(tempName.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    expect(lock != INVALID_HANDLE_VALUE, "Cannot lock temporary file");
+    const bool saved = RunSave::saveToFile(latest, path, &error);
+    CloseHandle(lock);
+    expect(!saved, "Replaced a locked temporary file");
+    expect(error == "无法替换正式存档", "Expected failure during replacement");
+    expect(files->getStringFromFile(path) == RunSave::serialize(run), "Failed replace destroyed old save");
+    expect(RunSave::loadFromFile(out, path, &error), "Old save unreadable after failed replacement");
+    expectSameRun(run, out);
+#endif
+
     expect(RunSave::saveToFile(latest, path, &error) && error.empty(), "Overwrite failed");
     expect(!files->isFileExist(temp), "Overwrite left a temp file");
     expect(RunSave::loadFromFile(out, path, &error) && error.empty(), "Cannot reload latest save");
@@ -263,6 +306,98 @@ void testDisk(const RunState& run)
     expect(files->removeDirectory(dir) && !files->isDirectoryExist(dir), "Test directory left behind");
 }
 
+// 模拟从菜单反复续玩失败，保存原始文件内容供玩家修复后重试。
+void testContinueFailureProtection(const std::string& path, const std::string& original)
+{
+    auto& game = GameManager::getInstance();
+    auto* files = cocos2d::FileUtils::getInstance();
+    const RunState before = game.getRunState();
+    const auto session = game.lanSession().state();
+    auto reject = [&](const std::string& text, const char* message) {
+        expect(files->writeStringToFile(text, path), "Cannot write unreadable save");
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            std::string error;
+            expect(!game.continueSavedRun(path, &error) && !error.empty(), message);
+            expect(game.hasSavedRun(path) && files->getStringFromFile(path) == text,
+                   "Failed continue removed or changed the save");
+            expect(game.getState() == GameState::MENU && game.lanSession().state() == session,
+                   "Failed continue changed the menu or LAN session");
+            expectSameRun(before, game.getRunState());
+        }
+    };
+
+    reject("{broken", "Corrupt JSON accepted on continue");
+    rapidjson::Document doc;
+    doc.Parse(original.c_str());
+    expect(!doc.HasParseError(), "Cannot parse the original checkpoint");
+    doc["version"].SetInt(RunSave::kFormatVersion + 1);
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    doc.Accept(writer);
+    reject(buffer.GetString(), "Unsupported save version accepted on continue");
+
+    // 在同一路径恢复有效内容，后续正常续玩断言验证重试成功。
+    expect(files->writeStringToFile(original, path), "Cannot restore the valid checkpoint");
+}
+
+void testContinueCardUid(const std::string& path, const RunState& checkpoint)
+{
+    auto& game = GameManager::getInstance();
+    auto& cards = CardDatabase::instance();
+    const auto before = cards.makeInstance("strike").uid;
+    RunState newer = checkpoint;
+    newer.cardBonus[before + 1000] = 4;
+    newer.local().hp = 0;
+    // 不先用普通 loadFromFile 预读，因为预读本身会同步全局发牌编号。
+    expect(RunSave::saveToFile(newer, path), "Cannot write high UID save");
+    std::string error;
+    expect(!game.continueSavedRun(path, &error) && !error.empty(), "Dead player resumed");
+    expectSameRun(checkpoint, game.getRunState());
+    expect(cards.makeInstance("strike").uid == before + 1, "Rejected resume advanced card UID");
+
+    newer.local().hp = checkpoint.local().hp;
+    expect(RunSave::saveToFile(newer, path) && game.continueSavedRun(path, &error) && error.empty(),
+           "Valid high UID save rejected");
+    expect(cards.makeInstance("strike").uid > before + 1000, "Successful resume did not sync card UID");
+}
+
+void testRunEndProtection(const std::string& path, const RunState& bossVictory)
+{
+    auto& game = GameManager::getInstance();
+    auto& run = game.getRunState();
+    auto* files = cocos2d::FileUtils::getInstance();
+    const auto original = files->getStringFromFile(path);
+    expect(!original.empty(), "Missing solo checkpoint");
+    game.returnToMenu();
+    expect(!game.clearSavedRunOnRunEnd(path), "Empty session deleted checkpoint");
+
+    expect(game.startRunWithCharacterIds(kSeed, {"ironclad", "silent"}), "Cannot start team run");
+    for (auto& player : run.players) player.hp = 0;
+    expect(!game.clearSavedRunOnRunEnd(path), "Team defeat deleted solo checkpoint");
+
+    // 模拟断线后仅余一人，人数和网络状态都不再足以判断开局模式。
+    game.lanSession().disconnect();
+    run.players.resize(1);
+    expect(!game.clearSavedRunOnRunEnd(path), "Disconnected defeat deleted solo checkpoint");
+    run.local().hp = 1;
+    expect(!game.canSaveCurrentRun() && !game.saveCurrentRun(path), "Disconnected run overwrote solo save");
+    run.map = bossVictory.map;
+    expect(!game.clearSavedRunOnRunEnd(path), "Disconnected victory deleted solo checkpoint");
+    expect(files->getStringFromFile(path) == original, "Team run changed solo save");
+
+    expect(game.continueSavedRun(path) && game.canSaveCurrentRun(), "Cannot resume solo after team run");
+    expect(!game.clearSavedRunOnRunEnd(path) && game.hasSavedRun(path), "Live solo run deleted save");
+    run.local().hp = 0;
+    expect(game.clearSavedRunOnRunEnd(path) && !game.hasSavedRun(path), "Solo defeat left save");
+    game.startNewRunMulti(kSeed, {"ironclad", "silent"});
+    run.players.resize(1);
+    expect(!game.canSaveCurrentRun(), "Legacy team start lost its origin");
+    game.startNewRun(kSeed, "ironclad");
+    expect(game.saveCurrentRun(path), "Fresh solo run still treated as team run");
+    run = bossVictory;
+    expect(game.clearSavedRunOnRunEnd(path) && !game.hasSavedRun(path), "Solo victory left save");
+}
+
 void testGameManagerSaveRestore()
 {
     auto& game = GameManager::getInstance();
@@ -292,6 +427,7 @@ void testGameManagerSaveRestore()
         expect(run.players.empty() && run.map.empty() && game.getState() == GameState::MENU,
                "Returning to menu did not clear the run");
         expect(game.hasSavedRun(path), "Returning to menu lost the save");
+        testContinueFailureProtection(path, original);
         game.getRng().reseed(17); // 刻意换种子，避免未重设随机源也能通过测试。
         error = "old error";
         expect(game.continueSavedRun(path, &error) && error.empty(), "Cannot resume checkpoint");
@@ -355,7 +491,11 @@ void testGameManagerSaveRestore()
         expect(route.map.progress().bossDefeated, "Boss was not defeated");
         reject(route, "Completed run accepted");
 
-        expect(game.clearSavedRun(path) && !game.hasSavedRun(path), "Cannot clear checkpoint");
+        testContinueCardUid(invalidPath, checkpoint);
+        testRunEndProtection(path, route);
+        game.returnToMenu();
+        expect(RunSave::saveToFile(checkpoint, path), "Cannot prepare manual discard");
+        expect(game.clearSavedRun(path) && !game.hasSavedRun(path), "Cannot clear checkpoint from menu");
         expect(game.clearSavedRun(invalidPath) && !game.hasSavedRun(invalidPath), "Cannot clear test fixture");
         game.returnToMenu();
     } catch (...) {
@@ -376,13 +516,16 @@ int main(int argc, char** argv)
         expect(CharacterDatabase::instance().load("data/characters/index.json"), "Could not load characters");
         const RunState run = makeRun();
         testMemory(run);
+        testRelicProgress();
         std::cout << "[PASS] Memory round trip, deterministic JSON, map and card UIDs\n";
         testBadSaves(run);
         std::cout << "[PASS] 6 invalid saves rejected without changing the original run\n";
         testDisk(run);
         std::cout << "[PASS] Disk round trip, overwrite, corrupt save, write/rename failures and cleanup\n";
         testGameManagerSaveRestore();
-        std::cout << "[PASS] GameManager checkpoint, map and RNG restore, 6 save/resume rejections and cleanup\n";
+        std::cout << "[PASS] Rejected resume preserves card UID, valid resume synchronizes it\n";
+        std::cout << "[PASS] Multiplayer and disconnect isolation, solo defeat/victory and menu discard\n";
+        std::cout << "[PASS] GameManager checkpoint, failed continue preserves files, retry, map and RNG restore, 6 save/resume rejections and cleanup\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';
         return EXIT_FAILURE;

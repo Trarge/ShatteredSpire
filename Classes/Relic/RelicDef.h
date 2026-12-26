@@ -78,7 +78,8 @@ struct RelicDef
 
     RelicTrigger trigger = RelicTrigger::NONE;
     RelicCardFilter cardFilter = RelicCardFilter::ANY;
-    int threshold = 0;
+    int threshold = 0;        // 出牌或自己回合开始、结束时的累计次数，0 表示不计数
+    int hpPercentAtMost = 0;  // 触发时生命百分比上限，0 表示不限制
     bool firstTurnOnly = false;
     bool oncePerBattle = false;
     int passiveMaxEnergy = 0;
