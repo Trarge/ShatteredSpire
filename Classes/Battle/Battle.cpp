@@ -173,6 +173,16 @@ const std::vector<CardInstance>& Battle::discardPileOf(std::size_t i) const {
     return (i < players.size()) ? players[i].discard : kEmpty;
 }
 
+const std::vector<CardInstance>& Battle::exhaustPileOf(std::size_t i) const {
+    static const std::vector<CardInstance> kEmpty;
+    return (i < players.size()) ? players[i].exhaust : kEmpty;
+}
+
+const std::vector<RelicInstance>& Battle::relicsOf(std::size_t i) const {
+    static const std::vector<RelicInstance> kEmpty;
+    return (i < players.size()) ? players[i].relics : kEmpty;
+}
+
 const std::vector<Enemy>& Battle::enemies() const { return enemyList; }
 std::size_t Battle::characterCount() const { return players.size(); }
 std::size_t Battle::activeIndex() const { return currentPlayer; }
@@ -198,6 +208,25 @@ int Battle::getEnergy() const { return current().character.energy; }
 int Battle::getPlayerBlock() const { return current().character.block; }
 Phase Battle::getPhase() const { return phase; }
 int Battle::getTurn() const { return turn; }
+
+void Battle::applyNetworkMirror(std::vector<PlayerSlot> newPlayers,
+                                std::vector<Enemy> newEnemies,
+                                Phase newPhase,
+                                std::size_t activePlayer,
+                                int newTurn,
+                                int newPlayersEnded,
+                                std::size_t keepLocalPlayer)
+{
+    // 仅供 NetworkBattleBridge 在成员收到房主 snapshot 后调用。
+    // 这里只搬运数据，不触发任何卡牌、遗物或回合逻辑，避免客户端二次结算。
+    players = std::move(newPlayers);
+    enemyList = std::move(newEnemies);
+    phase = newPhase;
+    currentPlayer = activePlayer < players.size() ? activePlayer : 0;
+    turn = newTurn;
+    playersEnded = newPlayersEnded;
+    localPlayer = keepLocalPlayer < players.size() ? keepLocalPlayer : 0;
+}
 
 void Battle::setLocalPlayer(std::size_t index) {
     localPlayer = (index < players.size()) ? index : 0;

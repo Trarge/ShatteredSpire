@@ -1,4 +1,4 @@
-#ifndef BATTLE_H
+﻿#ifndef BATTLE_H
 #define BATTLE_H
 
 #include <vector>
@@ -113,6 +113,8 @@ public:
     // 牌堆内容（给「查看牌堆」用）。下标越界时返回空表。
     const std::vector<CardInstance>& drawPileOf(std::size_t i) const;
     const std::vector<CardInstance>& discardPileOf(std::size_t i) const;
+    const std::vector<CardInstance>& exhaustPileOf(std::size_t i) const;
+    const std::vector<RelicInstance>& relicsOf(std::size_t i) const;
 
     const std::vector<Enemy>& enemies() const;
     std::size_t characterCount() const;
@@ -152,6 +154,15 @@ public:
     Phase getPhase() const;
     int getTurn() const;
     bool dealAllAtStart = false;  // 测试开关：开局把整副牌都发到手牌（默认关闭）
+
+    // 联机客户端镜像房主快照：只覆盖数据，不执行任何卡牌或回合规则。
+    void applyNetworkMirror(std::vector<PlayerSlot> newPlayers,
+                            std::vector<Enemy> newEnemies,
+                            Phase newPhase,
+                            std::size_t activePlayer,
+                            int newTurn,
+                            int newPlayersEnded,
+                            std::size_t keepLocalPlayer);
 
 private:
     friend class RelicSystem;

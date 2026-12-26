@@ -1,4 +1,5 @@
 const MAX_PLAYERS = 5;
+const crypto = require("crypto");
 
 class Room {
     constructor(code, hostSocket, hostName) {
@@ -49,7 +50,9 @@ class Room {
             playerId,
             name,
             ready: false,
-            connected: true
+            connected: true,
+            reconnectToken: crypto.randomBytes(16).toString("hex"),
+            disconnectTimer: null
         };
 
         this.players.set(socket, player);
@@ -61,6 +64,11 @@ class Room {
 
         this.players.delete(socket);
 
+        if (player && player.disconnectTimer) {
+            clearTimeout(player.disconnectTimer);
+            player.disconnectTimer = null;
+        }
+
         const hostLeft = (socket === this.hostSocket);
 
         if (hostLeft) {
@@ -71,6 +79,47 @@ class Room {
             player,
             hostLeft
         };
+    }
+
+    markDisconnected(socket) {
+        const player = this.playerFor(socket);
+        if (!player) {
+            return null;
+        }
+
+        player.connected = false;
+        return player;
+    }
+
+    reconnectPlayer(socket, token) {
+        if (!token) {
+            return null;
+        }
+
+        for (const [oldSocket, player] of this.players) {
+            if (
+                player.reconnectToken !== token
+            ) {
+                continue;
+            }
+
+            if (player.disconnectTimer) {
+                clearTimeout(player.disconnectTimer);
+                player.disconnectTimer = null;
+            }
+
+            this.players.delete(oldSocket);
+            player.connected = true;
+            this.players.set(socket, player);
+
+            if (player.playerId === 0) {
+                this.hostSocket = socket;
+            }
+
+            return player;
+        }
+
+        return null;
     }
 
     setReady(socket, ready) {
@@ -143,7 +192,12 @@ class Room {
             String(this.players.size)
         ];
 
-        for (const player of this.players.values()) {
+        // 玩家断线后会用新 socket 重新插入 Map，不能依赖 Map 插入顺序作为槽位。
+        // 固定按 playerId 输出，保证重连前后客户端看到的槽位顺序不变。
+        const orderedPlayers = Array.from(this.players.values())
+            .sort((left, right) => left.playerId - right.playerId);
+
+        for (const player of orderedPlayers) {
             fields.push(String(player.playerId));
             fields.push(player.name);
             fields.push(player.ready ? "1" : "0");

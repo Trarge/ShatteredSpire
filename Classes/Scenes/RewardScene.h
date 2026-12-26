@@ -8,6 +8,7 @@
 #include "Card/CardInstance.h"
 
 class CardView;
+namespace network { class LanSession; }
 
 /**
  * @brief 战斗胜利后的奖励结算界面。
@@ -24,6 +25,7 @@ public:
     static cocos2d::Scene* createScene();
 
     virtual bool init() override;
+    virtual void update(float dt) override;
 
     CREATE_FUNC(RewardScene);
 
@@ -77,6 +79,9 @@ private:
 
     // 未领取提示
     cocos2d::Node* _dialog = nullptr;
+
+    bool _networkReward = false;
+    network::LanSession* _lanSession = nullptr;
 };
 
 #endif // SHATTERED_SPIRE_REWARD_SCENE_H

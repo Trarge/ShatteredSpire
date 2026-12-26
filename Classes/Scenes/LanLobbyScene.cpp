@@ -119,6 +119,11 @@ void LanLobbyScene::buildUi()
              Theme::dim(), Vec2(0.0f, 0.5f));
 
     addInputBox(Size(190, 38), "房间码", Vec2(cx + 130.0f, kPanelTop - 100.0f), 8, &_roomCodeInput);
+    // 掉线/返回菜单后本地保留了重连 token，自动填回原房间码方便直接恢复。
+    if (!_lanSession->reconnectRoomCode().empty())
+    {
+        _roomCodeInput->setText(_lanSession->reconnectRoomCode().c_str());
+    }
 
     auto joinLabel = Label::createWithSystemFont("加入房间", Theme::font(), 24);
     joinLabel->setColor(Theme::text());
@@ -238,6 +243,8 @@ void LanLobbyScene::onConnect(Ref* sender)
         showStatus("服务器地址和玩家名称不能为空", true);
         return;
     }
+
+    _resumeWaiting = false;
 
     std::string error;
     if (!_lanSession->connect(serverUrl, playerName, error))
@@ -362,8 +369,10 @@ void LanLobbyScene::update(float dt)
 
 void LanLobbyScene::processNetworkEvents()
 {
-    for (const auto& event : _lanSession->takeEvents())
+    auto events = _lanSession->takeEvents();
+    for (std::size_t index = 0; index < events.size(); ++index)
     {
+        const auto& event = events[index];
         if (event.type == network::NetworkEventType::ROOM_UPDATED)
         {
             refreshRoomInfo();
@@ -371,6 +380,15 @@ void LanLobbyScene::processNetworkEvents()
         }
         else if (event.type == network::NetworkEventType::GAME_STARTED)
         {
+            // 带 token 重连时 Node 会重发原 START。此时不能重新进入角色选择，
+            // 要等待房主 RESUME_STATE 告知当前到底是选角、地图还是战斗。
+            if (_lanSession->wasResumed())
+            {
+                _resumeWaiting = true;
+                showStatus("已重新连接，正在等待房主恢复当前对局...");
+                continue;
+            }
+
             // 房主点了开始：按开始配置建好多人槽位，进角色选择
             auto& gm = GameManager::getInstance();
             const auto& room = _lanSession->room();
@@ -398,6 +416,23 @@ void LanLobbyScene::processNetworkEvents()
             gm.beginCharacterSelection(count, localSlot);
             SceneRouter::goTo(GameState::CHARACTER);
         }
+        else if (event.type == network::NetworkEventType::GAME_MESSAGE
+                 && _resumeWaiting)
+        {
+            if (handleResumeMessage(event.message.payloadJson) && index + 1 < events.size())
+            {
+                // RESUME_STATE 后面可能同一批还有 BATTLE_STATE 等下一场景消息；
+                // 把剩余事件放回 LanSession，交给马上创建的地图/战斗场景消费。
+                std::vector<network::NetworkEvent> remaining;
+                remaining.reserve(events.size() - index - 1);
+                for (std::size_t rest = index + 1; rest < events.size(); ++rest)
+                {
+                    remaining.push_back(std::move(events[rest]));
+                }
+                _lanSession->requeueEvents(std::move(remaining));
+                break;
+            }
+        }
         else if (event.type == network::NetworkEventType::NETWORK_ERROR)
         {
             showStatus(event.detail, true);
@@ -407,6 +442,58 @@ void LanLobbyScene::processNetworkEvents()
             showStatus("连接已关闭", true);
         }
     }
+}
+
+// 重连成员收到房主定向发来的 RESUME_STATE 后还原 RunState/战斗现场，
+// 并按 stage 直接进入 CHARACTER / MAP / BATTLE。
+bool LanLobbyScene::handleResumeMessage(const std::string& payloadJson)
+{
+    auto& gm = GameManager::getInstance();
+    auto& bridge = gm.networkBattleBridge();
+    const auto& room = _lanSession->room();
+
+    int localSlot = 0;
+    for (std::size_t i = 0; i < room.players.size(); ++i)
+    {
+        if (room.players[i].playerId == _lanSession->localPlayerId())
+        {
+            localSlot = static_cast<int>(i);
+            break;
+        }
+    }
+
+    int count = static_cast<int>(room.players.size());
+    if (_lanSession->hasStartConfig() && _lanSession->startConfig().playerCount > 0)
+    {
+        count = static_cast<int>(_lanSession->startConfig().playerCount);
+    }
+    if (count < 1) count = 1;
+
+    // beginCharacterSelection 建立与初次进房间相同的槽位映射；
+    // restoreResumedState 再覆盖阶段、RunState 和待应用的战斗快照。
+    gm.beginCharacterSelection(count, localSlot);
+    std::string stage;
+    if (!bridge.restoreResumedState(
+            *_lanSession, gm.getRunState(), payloadJson, stage))
+    {
+        showStatus("恢复对局失败：状态数据无效", true);
+        return false;
+    }
+
+    _resumeWaiting = false;
+    if (stage == "CHARACTER")
+    {
+        SceneRouter::goTo(GameState::CHARACTER);
+    }
+    else if (stage == "BATTLE")
+    {
+        SceneRouter::goTo(GameState::BATTLE);
+    }
+    else
+    {
+        SceneRouter::goTo(GameState::MAP);
+    }
+    return true;
 }
 
 void LanLobbyScene::refreshUi()

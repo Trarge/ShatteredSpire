@@ -3,12 +3,31 @@
 #include "Network/NetworkJsonCodec.h"
 #include "Network/WebSocketTransport.h"
 
+#include "base/CCUserDefault.h"
+
 #include <algorithm>
+#include <cctype>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
 namespace network {
 namespace {
+
+constexpr const char* kReconnectRoomKey = "sp.network.reconnect.room";
+constexpr const char* kReconnectTokenKey = "sp.network.reconnect.token";
+
+std::string normalizeRoomCode(const std::string& code)
+{
+    std::string result = code;
+    result.erase(std::remove_if(result.begin(), result.end(), [](unsigned char ch) {
+        return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+    }), result.end());
+    std::transform(result.begin(), result.end(), result.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::toupper(ch));
+    });
+    return result;
+}
 
 int parseInt(const std::string& text, int fallback = 0)
 {
@@ -50,7 +69,12 @@ std::uint8_t parsePlayerId(const std::string& text)
 
 } // namespace
 
-LanSession::LanSession() = default;
+LanSession::LanSession()
+{
+    auto* storage = cocos2d::UserDefault::getInstance();
+    _reconnectRoomCode = storage->getStringForKey(kReconnectRoomKey, "");
+    _reconnectToken = storage->getStringForKey(kReconnectTokenKey, "");
+}
 
 LanSession::~LanSession()
 {
@@ -114,7 +138,10 @@ void LanSession::disconnect()
     _localPlayerId = kInvalidPlayerId;
     _startConfig = BattleStartConfig();
     _hasStartConfig = false;
+    _resumedSession = false;
     _events.clear();
+    // 故意保留 _reconnectRoomCode / _reconnectToken：
+    // 掉线、锁屏或从对局返回主菜单后，再次 JOIN_ROOM 可以接回原槽位。
 }
 
 bool LanSession::createRoom(std::string& error)
@@ -133,6 +160,12 @@ bool LanSession::joinRoom(
     NetworkMessage message;
     message.type = MessageType::JOIN_ROOM;
     message.fields = { roomCode, _playerName };
+    if (!_reconnectToken.empty()
+        && normalizeRoomCode(roomCode) == normalizeRoomCode(_reconnectRoomCode))
+    {
+        // Node 看到第三个字段后会用 token 查找断线槽位；普通新房客没有 token。
+        message.fields.push_back(_reconnectToken);
+    }
 
     return sendMessage(message, error);
 }
@@ -168,6 +201,8 @@ bool LanSession::leaveRoom(std::string& error)
     _localPlayerId = kInvalidPlayerId;
     _hasStartConfig = false;
     _state = SessionState::LOBBY;
+    // 只有玩家明确点击“退出房间/返回大厅”才永久销毁重连资格。
+    clearReconnectInfo();
 
     return true;
 }
@@ -184,6 +219,19 @@ std::vector<NetworkEvent> LanSession::takeEvents()
     auto events = std::move(_events);
     _events.clear();
     return events;
+}
+
+void LanSession::requeueEvents(std::vector<NetworkEvent> events)
+{
+    if (events.empty())
+    {
+        return;
+    }
+    events.insert(
+        events.end(),
+        std::make_move_iterator(_events.begin()),
+        std::make_move_iterator(_events.end()));
+    _events = std::move(events);
 }
 
 SessionState LanSession::state() const
@@ -209,6 +257,41 @@ const BattleStartConfig& LanSession::startConfig() const
 bool LanSession::hasStartConfig() const
 {
     return _hasStartConfig;
+}
+
+bool LanSession::wasResumed() const
+{
+    return _resumedSession;
+}
+
+const std::string& LanSession::reconnectRoomCode() const
+{
+    return _reconnectRoomCode;
+}
+
+void LanSession::saveReconnectInfo(const std::string& roomCode,
+                                   const std::string& token)
+{
+    if (roomCode.empty() || token.empty())
+    {
+        return;
+    }
+    _reconnectRoomCode = roomCode;
+    _reconnectToken = token;
+    auto* storage = cocos2d::UserDefault::getInstance();
+    storage->setStringForKey(kReconnectRoomKey, roomCode);
+    storage->setStringForKey(kReconnectTokenKey, token);
+    storage->flush();
+}
+
+void LanSession::clearReconnectInfo()
+{
+    _reconnectRoomCode.clear();
+    _reconnectToken.clear();
+    auto* storage = cocos2d::UserDefault::getInstance();
+    storage->deleteValueForKey(kReconnectRoomKey);
+    storage->deleteValueForKey(kReconnectTokenKey);
+    storage->flush();
 }
 
 void LanSession::onTransportOpen()
@@ -322,6 +405,10 @@ void LanSession::handleRoomCreated(const NetworkMessage& message)
         _room.roomCode = message.fields[0];
         _localPlayerId = parsePlayerId(message.fields[1]);
     }
+    if (message.fields.size() >= 3)
+    {
+        saveReconnectInfo(message.fields[0], message.fields[2]);
+    }
 
     _state = SessionState::LOBBY;
 }
@@ -348,6 +435,12 @@ void LanSession::handleJoinedRoom(const NetworkMessage& message)
             "JOINED_ROOM玩家编号无效");
         return;
     }
+
+    if (message.fields.size() >= 3)
+    {
+        saveReconnectInfo(message.fields[0], message.fields[2]);
+    }
+    _resumedSession = message.fields.size() >= 4 && message.fields[3] == "1";
 
     _state = SessionState::LOBBY;
 }
@@ -456,15 +549,26 @@ void LanSession::handleStart(const NetworkMessage& message)
 void LanSession::handleReject(const NetworkMessage& message)
 {
     std::string detail = "服务器拒绝请求";
+    std::string code;
 
     if (!message.fields.empty())
     {
-        detail = message.fields[0];
+        code = message.fields[0];
+        detail = code;
 
         if (message.fields.size() >= 2)
         {
             detail += ": " + message.fields[1];
         }
+    }
+
+    // 房间已消失、房主关闭或 token 过期后，旧凭证不再可用；
+    // 清掉自动回填的房间码，避免玩家反复携带失效 token 加入。
+    if (code == "ROOM_NOT_FOUND"
+        || code == "ROOM_CLOSED"
+        || code == "INVALID_RECONNECT_TOKEN")
+    {
+        clearReconnectInfo();
     }
 
     pushEvent(

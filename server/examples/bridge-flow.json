@@ -1,0 +1,176 @@
+{
+  "说明": "当前 NetworkBattleBridge 实际使用的联机消息。服务器地址示例 ws://192.168.137.1:34567",
+  "方向规则": {
+    "成员到房主": "成员发送 GAME_MESSAGE；Node 写入真实 senderPlayerId 后只转发给房主。",
+    "房主广播": "房主发送 GAME_MESSAGE；Node 设置 senderPlayerId=0 后广播给其他成员。",
+    "房主定向": "房主发送 GAME_MESSAGE_TO；Node 只交给 targetPlayerId。"
+  },
+  "角色选择": {
+    "成员选择角色": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "SELECT_CHARACTER",
+        "characterId": "silent"
+      }
+    },
+    "成员准备": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "CHARACTER_READY",
+        "ready": true
+      }
+    },
+    "房主广播队伍状态": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "CHARACTER_SELECTION_STATE",
+        "players": [
+          {
+            "playerId": 0,
+            "name": "Host",
+            "characterId": "ironclad",
+            "ready": true
+          },
+          {
+            "playerId": 1,
+            "name": "Guest",
+            "characterId": "silent",
+            "ready": false
+          }
+        ]
+      }
+    },
+    "全部准备后房主广播一次": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "CHARACTER_SELECTION_COMPLETE",
+        "seed": 123456789,
+        "characters": [
+          "ironclad",
+          "silent"
+        ]
+      }
+    }
+  },
+  "地图与奖励": {
+    "成员请求节点": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "MAP_SELECT_NODE",
+        "nodeId": 3
+      }
+    },
+    "房主同步完整进度": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "RUN_STATE",
+        "reason": "MAP_NODE",
+        "run": "完整 RunState：玩家、牌组、遗物、卡牌成长、地图进度",
+        "outcome": {
+          "accepted": true,
+          "nodeId": 3,
+          "nodeType": "MONSTER",
+          "nextState": "BATTLE",
+          "bossDefeated": false,
+          "goldGranted": 0,
+          "healedPerPlayer": [],
+          "grantedRelics": []
+        }
+      }
+    },
+    "成员选择奖励卡牌": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "REWARD_PICK_CARD",
+        "cardId": "pommel_strike",
+        "upgraded": false
+      }
+    }
+  },
+  "战斗": {
+    "成员出牌": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "PLAY_CARD",
+        "sequence": 17,
+        "handIndex": 3,
+        "targetIndex": 0
+      }
+    },
+    "成员结束回合": {
+      "type": "GAME_MESSAGE",
+      "payload": {
+        "action": "END_TURN",
+        "sequence": 18
+      }
+    },
+    "房主初始快照": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "BATTLE_STATE",
+        "sequence": 0,
+        "success": true,
+        "events": [],
+        "snapshot": "完整公开 Battle 状态以及 run"
+      }
+    },
+    "房主出牌结果": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "PLAY_CARD_RESULT",
+        "sequence": 17,
+        "success": true,
+        "events": [
+          {
+            "type": "ENEMY_HIT",
+            "enemyIndex": 0,
+            "playerIndex": -1,
+            "amount": 6,
+            "blocked": 0,
+            "statusName": "",
+            "relicId": ""
+          }
+        ],
+        "snapshot": "完整公开 Battle 状态以及 run"
+      }
+    },
+    "房主结束回合结果": {
+      "type": "GAME_MESSAGE",
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "END_TURN_RESULT",
+        "sequence": 18,
+        "success": true,
+        "events": [],
+        "snapshot": "完整公开 Battle 状态以及 run"
+      }
+    },
+    "房主定向拒绝": {
+      "type": "GAME_MESSAGE_TO",
+      "targetPlayerId": 1,
+      "senderPlayerId": 0,
+      "payload": {
+        "action": "ACTION_REJECTED",
+        "command": "PLAY_CARD",
+        "sequence": 17,
+        "reason": "NOT_YOUR_TURN"
+      }
+    },
+    "当前事件类型": [
+      "ENEMY_HIT",
+      "PLAYER_HIT",
+      "PLAYER_HP_LOSS",
+      "BLOCK_GAINED",
+      "HEALED",
+      "STATUS_APPLIED",
+      "CARDS_DRAWN",
+      "RELIC_TRIGGERED"
+    ],
+    "多效果说明": "成员不执行规则；每次结算都应用房主完整 snapshot，因此状态不依赖客户端解读卡牌效果。"
+  }
+}
