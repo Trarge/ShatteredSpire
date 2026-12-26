@@ -112,10 +112,16 @@ void testInvalidDefinitions()
     auto& database = RelicDatabase::instance();
     auto* files = cocos2d::FileUtils::getInstance();
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const auto dir = files->getWritablePath() + "RelicTest_" + std::to_string(stamp) + "/";
+    auto root = files->getWritablePath();
+    expect(!root.empty() && files->isAbsolutePath(root), "Missing writable directory");
+    if (root.back() != '/' && root.back() != '\\') root += '/';
+    const auto dir = root + "RelicTest_" + std::to_string(stamp) + "/";
     expect(!files->isDirectoryExist(dir) && files->createDirectory(dir), "Cannot create test directory");
     const auto index = dir + "index.json";
-    expect(files->writeStringToFile(R"({"files":["bad.json"]})", index), "Cannot write test index");
+    if (!files->writeStringToFile(R"({"files":["bad.json"]})", index)) {
+        files->removeDirectory(dir);
+        expect(false, "Cannot write test index");
+    }
 
     // 每次只改变一个配置，失败后仍应能查询原数据库。
     const char* invalid[] = {
@@ -125,7 +131,9 @@ void testInvalidDefinitions()
         R"("trigger":"ON_TURN_END","cardFilter":"ATTACK")",
         R"("trigger":"ON_TURN_START","effects":[{"type":"FIXED_DAMAGE","scope":"SELF","value":1}])",
         R"("trigger":"ON_TURN_START","effects":[{"type":"HEAL","scope":"ALL_ENEMIES","value":1}])",
-        R"("trigger":"ON_PICKUP","effects":[{"type":"DRAW","scope":"SELF","value":1}])"
+        R"("trigger":"ON_PICKUP","effects":[{"type":"DRAW","scope":"SELF","value":1}])",
+        R"("trigger":"ON_PICKUP","hpPercentAtMost":50)",
+        R"("trigger":"ON_BATTLE_START","effects":[{"type":"APPLY_STATUS","scope":"ALL_ENEMIES","status":"DEXTERITY","value":1}])"
     };
     for (const auto* fields : invalid) {
         const auto json = std::string(R"([{"id":"invalid","rarity":"COMMON",)") + fields + "}]";
@@ -217,7 +225,7 @@ void testBloodPendant()
     }
 }
 
-void testV2Combat()
+void testGauntletAndLantern()
 {
     RunState run;
     run.reset("ironclad", 80, 123);
@@ -242,7 +250,10 @@ void testV2Combat()
     play(battle, "strike", 0);
     expect(battle.getPlayerBlock() == block + 4 && run.local().relics.front().counter == 0 &&
            relicEvents(battle, "iron_gauntlet", 0) == 1, "Third attack should give four block");
+}
 
+void testTeamHornAndStatue()
+{
     RunState team;
     team.resetPlayers({"ironclad", "silent"}, 80, 123);
     expect(team.grantRelicRewards({{team.local().uid, "war_horn"}, {team.local().uid, "watcher_statue"}})
@@ -303,6 +314,28 @@ void testSigilKills()
            battle.enemies()[1].block == 0, "Fixed damage hits all enemies and respects block");
     expect(run.local().money == 12 && run.local().hp == 53 && relicEvents(battle, "raider_badge", 0) == 1,
            "Sigil kill must reward its owner exactly once");
+}
+
+void testFallenOwner()
+{
+    RunState run;
+    run.resetPlayers({"ironclad", "silent"}, 80, 123);
+    const auto uid = run.local().uid;
+    run.local().hp = 5;
+    expect(run.grantRelicRewards({{uid, "pulse_gear"}, {uid, "watcher_statue"}})
+           == RelicRewardResult::GRANTED, "Cannot grant turn relics");
+    run.local().relics.front().counter = 1;
+
+    Battle battle(run, run.seed);
+    battle.addPlayersFromRun();
+    battle.addEnemy(enemyWithHp("jaw_worm", 44)); // 首轮攻击固定指向玩家 0。
+    battle.start();
+    battle.endTurn();
+    battle.endTurn();
+    expect(run.local().hp == 0 && !battle.finished(), "Only the relic owner should fall");
+    battle.endTurn();
+    expect(run.local().relics.front().counter == 2 && relicEvents(battle, "pulse_gear", 0) == 0 &&
+           relicEvents(battle, "watcher_statue", 0) == 1, "Downed player consumed a turn trigger");
 }
 
 void testStarterGrants()
@@ -523,9 +556,11 @@ int main(int argc, char** argv)
     testDatabase();
     testPulseGear();
     testBloodPendant();
-    testV2Combat();
+    testGauntletAndLantern();
+    testTeamHornAndStatue();
     testPrism();
     testSigilKills();
+    testFallenOwner();
     testStarterGrants();
     testRewardRules();
     testPickupAndEnergyCap();

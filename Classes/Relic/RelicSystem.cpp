@@ -136,6 +136,10 @@ void RelicSystem::trigger(Battle& battle, std::size_t ownerIndex, RelicTrigger e
 
     // 同一事件统一使用触发瞬间的血量，避免反伤击杀回血改变后续遗物的判定。
     auto& owner = battle.players[ownerIndex];
+    // 多人战斗仍会轮到倒下的槽位。只跳过回合事件，保留致死一击的反伤。
+    if ((event == RelicTrigger::ON_TURN_START || event == RelicTrigger::ON_TURN_END) &&
+        !owner.character.alive()) return;
+
     const int hp = owner.character.hp;
     const int maxHp = owner.character.maxHp;
     for (auto& instance : owner.relics) {
