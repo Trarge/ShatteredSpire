@@ -973,6 +973,22 @@ void BattleScene::update(float dt)
             showTip(notice);
         }
 
+        // 房主掉线时 Node 会关闭房间并断开所有成员；普通网络断开也会进入 CLOSED。
+        // 延迟一小段时间让玩家看到提示，然后清理连接回主菜单，避免停在战斗界面。
+        if (_lanSession->state() == network::SessionState::CLOSED
+            && !_networkDisconnectScheduled)
+        {
+            _networkDisconnectScheduled = true;
+            showTip(notice.empty() ? "联机连接已断开，正在返回主菜单" : notice);
+            this->runAction(Sequence::create(
+                DelayTime::create(1.2f),
+                CallFunc::create([]() {
+                    GameManager::getInstance().returnToMenu();
+                    SceneRouter::goTo(GameState::MENU);
+                }),
+                nullptr));
+        }
+
         if (bridge.takeBattleRefresh())
         {
             _selected = -1;

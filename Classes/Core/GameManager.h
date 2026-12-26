@@ -231,8 +231,13 @@ public:
         {
             if (!_lanSession.room().roomCode.empty())
             {
-                std::string error;
-                _lanSession.leaveRoom(error);
+                // 房主离开会关闭整个房间；普通成员在已开局阶段只断开连接，
+                // 保留 token 让 Node 的宽限期结束后仍可用同一房间码恢复。
+                if (_lanSession.localPlayerId() == 0)
+                {
+                    std::string error;
+                    _lanSession.leaveRoom(error);
+                }
             }
         }
         returnToMenu();

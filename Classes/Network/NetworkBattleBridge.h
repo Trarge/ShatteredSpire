@@ -54,6 +54,7 @@ public:
         std::string name;
         std::string characterId;
         bool ready = false;
+        bool connected = true;
     };
 
     NetworkBattleBridge() = default;
@@ -99,6 +100,13 @@ public:
     CommandResult requestEndTurn(LanSession& session,
                                  RunState& run,
                                  Battle& battle);
+
+    // 重连客户端在大厅收到房主 RESUME_STATE 后调用：
+    // 还原 RunState/待应用战斗快照，并由 outStage 告诉场景应进入 MAP 还是 BATTLE。
+    bool restoreResumedState(LanSession& session,
+                             RunState& run,
+                             const std::string& payloadJson,
+                             std::string& outStage);
 
     // ---- 场景取走 Bridge 生成的 UI 通知 ----
     // takeBattleRefresh：客户端快照已覆盖，BattleScene 需要 refreshHud()；
@@ -169,6 +177,15 @@ private:
                        const char* reason);
     void tryCompleteCharacterSelection(LanSession& session);
     void setNotice(const std::string& message);
+    void syncConnectionState(LanSession& session,
+                             std::vector<std::uint8_t>& newlyConnected,
+                             std::vector<std::uint8_t>& newlyDisconnected);
+    bool isSlotConnected(std::size_t slot) const;
+    bool autoSkipDisconnectedTurns(Battle& battle);
+    void sendResumeState(LanSession& session,
+                         std::uint8_t targetPlayerId,
+                         RunState* run,
+                         Battle* battle);
 
     Stage _stage = Stage::NONE;
     std::uint8_t _localPlayerId = kInvalidPlayerId;
@@ -194,6 +211,7 @@ private:
     bool _rewardPicked[kMaxPlayers] = {};
 
     std::vector<NetworkMessage> _deferredMessages;
+    std::string _resumeBattleSnapshotJson;
     std::vector<BattleEvent> _visualEvents;
     std::string _notice;
     std::string _lastError;

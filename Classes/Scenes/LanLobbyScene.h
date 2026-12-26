@@ -67,6 +67,7 @@ private:
                      cocos2d::ui::EditBox** out);
 
     void processNetworkEvents();
+    bool handleResumeMessage(const std::string& payloadJson);
     void refreshUi();
     void refreshRoomInfo();
     void showStatus(const std::string& text, bool error = false);
@@ -88,4 +89,5 @@ private:
 
     network::SessionState _lastSessionState =
         network::SessionState::IDLE;
+    bool _resumeWaiting = false;
 };

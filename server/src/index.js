@@ -8,6 +8,10 @@ const { RoomManager } = require("./roomManager");
 
 const HOST = "0.0.0.0";
 const PORT = 34567;
+const DISCONNECT_GRACE_MS =
+    Number(process.env.DISCONNECT_GRACE_MS) > 0
+        ? Number(process.env.DISCONNECT_GRACE_MS)
+        : 60000;
 
 const server = new WebSocketServer({
     host: HOST,
@@ -151,7 +155,8 @@ function handleCreateRoom(socket, message) {
 
     sendJson(socket, "ROOM_CREATED", [
         room.code,
-        String(player.playerId)
+        String(player.playerId),
+        player.reconnectToken
     ]);
 
     broadcastRoom(room);
@@ -172,6 +177,45 @@ function handleJoinRoom(socket, message) {
     const roomCode = String(message.fields[0] || "").trim().toUpperCase();
 
     const name = message.fields[1] || "Player";
+    const reconnectToken = message.fields[2] || "";
+
+    // 先尝试断线恢复。只有持有原玩家 token 的新 socket 才能接回原槽位；
+    // 普通新玩家即使知道房间码也不能绕过 ROOM_ALREADY_STARTED。
+    const resumed = roomManager.resumePlayer(
+        roomCode,
+        socket,
+        reconnectToken
+    );
+
+    if (resumed) {
+        const { room, player } = resumed;
+        contexts.set(socket, { name: player.name, room });
+
+        sendJson(socket, "JOINED_ROOM", [
+            room.code,
+            String(player.playerId),
+            player.reconnectToken,
+            "1"
+        ]);
+
+        // 重连客户端需要重新建立 StartConfig（seed/人数/CPU倍率）。
+        // ROOM_STATE 紧随其后，大堂才能从 START 进入“等待房主恢复状态”流程。
+        if (room.startConfig) {
+            sendStartConfig(socket, room);
+        }
+        broadcastRoom(room);
+        return;
+    }
+
+    const existingRoom = roomManager.getRoom(roomCode);
+    if (existingRoom && existingRoom.started && reconnectToken) {
+        sendReject(
+            socket,
+            "INVALID_RECONNECT_TOKEN",
+            "Reconnect token is invalid or expired"
+        );
+        return;
+    }
 
     try {
         const room = roomManager.joinRoom(
@@ -198,7 +242,8 @@ function handleJoinRoom(socket, message) {
 
         sendJson(socket, "JOINED_ROOM", [
             room.code,
-            String(player.playerId)
+            String(player.playerId),
+            player.reconnectToken
         ]);
 
         broadcastRoom(room);
@@ -240,6 +285,20 @@ function createSeed() {
     return seed === 0 ? 1 : seed;
 }
 
+function sendStartConfig(socket, room) {
+    const config = room.startConfig;
+    if (!config) {
+        return;
+    }
+
+    sendJson(socket, "START", [
+        config.mode,
+        String(config.seed),
+        String(config.playerCount),
+        String(config.cpuStatMultiplier)
+    ]);
+}
+
 function handleStartRequest(socket) {
     const context = requireRoomContext(socket);
 
@@ -270,20 +329,15 @@ function handleStartRequest(socket) {
     }
 
     const seed = createSeed();
-
-    const fields = [
-        "COOP_VS_CPU",
-        String(seed),
-        String(room.players.size),
-        String(room.cpuStatMultiplier)
-    ];
+    room.startConfig = {
+        mode: "COOP_VS_CPU",
+        seed,
+        playerCount: room.players.size,
+        cpuStatMultiplier: room.cpuStatMultiplier
+    };
 
     for (const memberSocket of room.players.keys()) {
-        sendJson(
-            memberSocket,
-            "START",
-            fields
-        );
+        sendStartConfig(memberSocket, room);
     }
 }
 
@@ -446,6 +500,59 @@ function removeSocketFromRoom(socket) {
     }
 }
 
+// WebSocket 真正断开（掉线、关程序、从对局返回主菜单）时调用。
+// 未开局：直接从大厅删除；已开局：保留槽位等待 reconnectToken 重连，
+// 并把 connected=0 广播给房主，让房主跳过该玩家的回合。
+function handleSocketClosed(socket) {
+    const context = getContext(socket);
+    if (!context || !context.room) {
+        removeSocketFromRoom(socket);
+        return;
+    }
+
+    const room = context.room;
+    const player = room.playerFor(socket);
+    contexts.delete(socket);
+
+    if (!player) {
+        return;
+    }
+
+    if (!room.started) {
+        removeSocketFromRoom(socket);
+        return;
+    }
+
+    // 当前版本没有房主迁移：房主一旦真正掉线就关闭房间，
+    // 让其他成员立刻收到 ROOM_CLOSED，而不是无限等待房主读取命令。
+    if (player.playerId === 0) {
+        closeRoom(room, "Host disconnected");
+        return;
+    }
+
+    room.markDisconnected(socket);
+
+    if (player.disconnectTimer) {
+        clearTimeout(player.disconnectTimer);
+    }
+
+    player.disconnectTimer = setTimeout(() => {
+        player.disconnectTimer = null;
+        const result = roomManager.removePlayer(socket);
+        if (!result) {
+            return;
+        }
+
+        if (result.hostLeft) {
+            closeRoom(result.room, "Host reconnect timeout");
+        } else if (!result.room.isEmpty()) {
+            broadcastRoom(result.room);
+        }
+    }, DISCONNECT_GRACE_MS);
+
+    broadcastRoom(room);
+}
+
 function handleLeave(socket) {
     const context = getContext(socket);
 
@@ -578,7 +685,7 @@ server.on("connection", (socket, request) => {
     });
 
     socket.on("close", () => {
-        removeSocketFromRoom(socket);
+        handleSocketClosed(socket);
     });
 
     socket.on("error", (error) => {

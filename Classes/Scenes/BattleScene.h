@@ -196,6 +196,7 @@ private:
     // 联机战斗：普通成员只发命令并应用房主快照，房主才真正执行 Battle。
     bool _networkBattle = false;
     network::LanSession* _lanSession = nullptr;
+    bool _networkDisconnectScheduled = false;
 
     // 战斗内菜单
     bool _pauseOpen = false;

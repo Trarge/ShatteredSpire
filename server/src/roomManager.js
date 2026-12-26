@@ -45,6 +45,22 @@ class RoomManager{
         return room;
     }
 
+    // 用断线玩家的 reconnectToken 把新 socket 接回原槽位。
+    // 找不到房间或 token 不匹配时返回 null，由 index.js 决定返回哪个错误。
+    resumePlayer(code, socket, token) {
+        const room = this.getRoom(code);
+        if (!room) {
+            return null;
+        }
+
+        const player = room.reconnectPlayer(socket, token);
+        if (!player) {
+            return null;
+        }
+
+        return { room, player };
+    }
+
     findBySocket(socket) {
         for (const room of this.rooms.values()) {
             if (room.players.has(socket)) {

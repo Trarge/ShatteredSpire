@@ -1500,3 +1500,70 @@ CARD_NOT_IN_REWARD_POOL
 `RUN_STATE` 后面可能紧接着就是 `BATTLE_STATE`。Bridge 会把“属于下一个场景”
 的消息暂存到 `_deferredMessages`，由对应场景下一次 `poll...()` 继续处理，
 不会在地图场景里丢掉战斗快照。
+
+---
+
+## 12. 断线保留、跳过回合与重连
+
+### 12.1 重连凭证
+
+Node 为每名玩家生成随机 `reconnectToken`：
+
+- `ROOM_CREATED.fields[2]`：房主 token；
+- `JOINED_ROOM.fields[2]`：成员 token；
+- `JOINED_ROOM.fields[3] == "1"`：表示本次加入是断线恢复。
+
+客户端把 token 和房间码写入 `UserDefault`。`LanSession::disconnect()` 不会删除
+它们，只有明确执行 `leaveRoom()` 或服务器返回房间失效时才清除。
+
+### 12.2 掉线后的宽限期
+
+房间已经开始时，普通成员的 WebSocket 关闭不会立刻删除槽位：
+
+1. Node 把 `player.connected` 设为 `false`；
+2. 广播 `ROOM_STATE`，对应玩家的 connected 字段变为 `0`；
+3. 保留槽位 60 秒（可用环境变量 `DISCONNECT_GRACE_MS` 调整）；
+4. 宽限期内携带原 token 重连则恢复原 `playerId` 和槽位；
+5. 超时后真正移除该玩家。
+
+房主当前不做迁移：房主主动离开或掉线时关闭房间，其他成员收到 `ROOM_CLOSED`，
+不会继续无限等待。
+
+### 12.3 成员重新加入同一个房间
+
+客户端在大厅点“加入房间”时仍使用 `JOIN_ROOM`：
+
+```json
+{
+  "type": "JOIN_ROOM",
+  "fields": ["房间码", "玩家名称", "reconnectToken"]
+}
+```
+
+房间未开局且没有保存的 token 时，第三个字段可以省略，行为和以前一样。
+已开局时，只有 token 能匹配某个保留槽位才会恢复；陌生玩家仍然会被
+`ROOM_ALREADY_STARTED` / `INVALID_RECONNECT_TOKEN` 拒绝。
+
+### 12.4 跳过掉线玩家的回合
+
+房主 Bridge 从 `ROOM_STATE` 发现某槽位断线后：
+
+- 如果正轮到该玩家，房主自动调用 `Battle::endTurn()` 跳过；
+- 如果之后切换行动者时轮到他，也会继续自动跳过；
+- 房主广播 `PLAYER_DISCONNECTED`，携带最新 `snapshot`；
+- 其他客户端看到提示并刷新状态，不会停在“等待离线玩家”的界面。
+
+离线期间该角色仍保留在 RunState 和 Battle 中；重连后会收到房主补发的
+`RESUME_STATE`：
+
+```json
+{
+  "action": "RESUME_STATE",
+  "stage": "BATTLE",
+  "run": {},
+  "snapshot": {}
+}
+```
+
+`stage` 可能是 `CHARACTER`、`MAP` 或 `BATTLE`。重连客户端据此直接恢复到
+对应场景，不需要重新选角色或重开一局。

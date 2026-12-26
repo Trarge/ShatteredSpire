@@ -802,6 +802,197 @@ bool NetworkBattleBridge::sendToPlayer(LanSession& session,
     return true;
 }
 
+// 比较 room.players 与本地槽位表，找出刚刚掉线或刚重连的玩家。
+// 房主和成员都会调用：房主据此跳过掉线者回合并补发恢复状态，成员据此提示 UI。
+void NetworkBattleBridge::syncConnectionState(
+    LanSession& session,
+    std::vector<std::uint8_t>& newlyConnected,
+    std::vector<std::uint8_t>& newlyDisconnected)
+{
+    newlyConnected.clear();
+    newlyDisconnected.clear();
+    const auto& room = session.room();
+
+    for (auto& slot : _characterSlots)
+    {
+        const PlayerSlot* current = room.findPlayer(slot.playerId);
+        const bool connected = current != nullptr && current->connected;
+        if (connected == slot.connected)
+        {
+            continue;
+        }
+
+        slot.connected = connected;
+        if (connected)
+        {
+            newlyConnected.push_back(slot.playerId);
+            setNotice(slot.name + " 已重新连接");
+        }
+        else
+        {
+            newlyDisconnected.push_back(slot.playerId);
+            setNotice(slot.name + " 已断开，将跳过其回合");
+        }
+    }
+}
+
+// Battle 下标来自槽位表；没有对应连接或 ROOM_STATE 标记 connected=false 时返回 false。
+bool NetworkBattleBridge::isSlotConnected(std::size_t slot) const
+{
+    return slot < _characterSlots.size()
+        && _characterSlots[slot].connected;
+}
+
+// 房主在每次切换行动者后调用：如果当前轮到断线玩家，连续调用 endTurn()
+// 自动跳过，直到轮到在线玩家、进入敌人阶段或战斗结束。
+// 返回 true 表示至少跳过了一个回合，调用方需要广播新的战斗快照。
+bool NetworkBattleBridge::autoSkipDisconnectedTurns(Battle& battle)
+{
+    bool skipped = false;
+    while (!battle.finished()
+           && battle.getPhase() == Phase::PLAYER
+           && battle.activeIndex() < battle.characterCount()
+           && !isSlotConnected(battle.activeIndex()))
+    {
+        battle.clearEvents();
+        battle.endTurn();
+        skipped = true;
+    }
+    return skipped;
+}
+
+// 房主向刚重连的成员补发当前阶段的最新权威状态。
+// 调用位置：各场景 pollXxx() 检测到 ROOM_STATE connected=false -> true。
+void NetworkBattleBridge::sendResumeState(LanSession& session,
+                                          std::uint8_t targetPlayerId,
+                                          RunState* run,
+                                          Battle* battle)
+{
+    rapidjson::StringBuffer buffer;
+    Writer writer(buffer);
+    writer.StartObject();
+    writer.Key("action"); writer.String("RESUME_STATE");
+
+    if (_stage == Stage::CHARACTER_SELECT)
+    {
+        writer.Key("stage"); writer.String("CHARACTER");
+        writer.Key("players");
+        writer.StartArray();
+        for (const auto& slot : _characterSlots)
+        {
+            writer.StartObject();
+            writer.Key("playerId"); writer.Uint(slot.playerId);
+            writer.Key("name"); writer.String(slot.name.c_str(), slot.name.size());
+            writer.Key("characterId");
+            writer.String(slot.characterId.c_str(), slot.characterId.size());
+            writer.Key("ready"); writer.Bool(slot.ready);
+            writer.Key("connected"); writer.Bool(slot.connected);
+            writer.EndObject();
+        }
+        writer.EndArray();
+    }
+    else if (_stage == Stage::BATTLE && battle != nullptr && run != nullptr)
+    {
+        writer.Key("stage"); writer.String("BATTLE");
+        writer.Key("run"); writeRunState(writer, *run);
+        writer.Key("snapshot");
+        writeBattleSnapshot(
+            writer,
+            *battle,
+            *run,
+            playerOfSlot(static_cast<int>(battle->activeIndex())));
+    }
+    else if (run != nullptr)
+    {
+        // REWARD 阶段没有独立可恢复的交互状态，先回到地图；
+        // 房主下一次 RUN_STATE 会继续校准奖励结果。
+        writer.Key("stage"); writer.String("MAP");
+        writer.Key("run"); writeRunState(writer, *run);
+    }
+    else
+    {
+        return;
+    }
+
+    writer.EndObject();
+    sendToPlayer(session, targetPlayerId,
+                 std::string(buffer.GetString(), buffer.GetSize()));
+}
+
+// 重连客户端在大厅处理 RESUME_STATE：
+// - MAP：直接还原 RunState，随后进入 MapScene；
+// - BATTLE：暂存 snapshot，下一次 pollBattle() 时写入新创建的 Battle 镜像；
+// - CHARACTER：回到角色选择，等待房主广播 CHARACTER_SELECTION_STATE。
+bool NetworkBattleBridge::restoreResumedState(LanSession& session,
+                                              RunState& run,
+                                              const std::string& payloadJson,
+                                              std::string& outStage)
+{
+    (void)session;
+    rapidjson::Document root;
+    root.Parse(payloadJson.c_str(), payloadJson.size());
+    if (root.HasParseError() || !root.IsObject()
+        || stringMember(root, "action") != "RESUME_STATE")
+    {
+        return false;
+    }
+
+    const std::string stage = stringMember(root, "stage");
+    if (stage == "CHARACTER")
+    {
+        const auto players = root.FindMember("players");
+        if (players != root.MemberEnd() && players->value.IsArray())
+        {
+            for (const auto& value : players->value.GetArray())
+            {
+                const int slot = slotOfPlayer(static_cast<std::uint8_t>(
+                    uintMember(value, "playerId", kInvalidPlayerId)));
+                if (slot < 0) continue;
+                auto& target = _characterSlots[static_cast<std::size_t>(slot)];
+                target.name = stringMember(value, "name", target.name);
+                target.characterId = stringMember(value, "characterId");
+                target.ready = boolMember(value, "ready");
+                target.connected = boolMember(value, "connected", true);
+            }
+        }
+        _stage = Stage::CHARACTER_SELECT;
+        _hostCharacterStateSent = true;
+        outStage = "CHARACTER";
+        return true;
+    }
+
+    const auto runIt = root.FindMember("run");
+    if (runIt == root.MemberEnd() || !readRunState(runIt->value, run))
+    {
+        return false;
+    }
+
+    _hostCharacterStateSent = true;
+    _hostMapStateSent = true;
+    _battleAnnounced = true;
+    _waitingForResult = false;
+
+    if (stage == "BATTLE")
+    {
+        const auto snapshotIt = root.FindMember("snapshot");
+        if (snapshotIt == root.MemberEnd() || !snapshotIt->value.IsObject())
+        {
+            return false;
+        }
+        _resumeBattleSnapshotJson = compact(snapshotIt->value);
+        _stage = Stage::BATTLE;
+        _battleReady = false;
+        outStage = "BATTLE";
+    }
+    else
+    {
+        _stage = Stage::MAP;
+        _battleReady = false;
+        outStage = "MAP";
+    }
+    return true;
+}
+
 // 建立角色选择状态机。
 // 调用位置：GameManager::beginCharacterSelection() 收到 START 后。
 // 按 room.players 的稳定顺序建立槽位，并记录本地玩家对应哪个槽位；后续成员
@@ -824,10 +1015,12 @@ void NetworkBattleBridge::beginCharacterSelection(LanSession& session, int playe
         {
             slot.playerId = roomPlayers[static_cast<std::size_t>(i)].playerId;
             slot.name = roomPlayers[static_cast<std::size_t>(i)].name;
+            slot.connected = roomPlayers[static_cast<std::size_t>(i)].connected;
         }
         else if (i == 0)
         {
             slot.playerId = _localPlayerId;
+            slot.connected = true;
         }
         _characterSlots.push_back(std::move(slot));
     }
@@ -855,6 +1048,7 @@ void NetworkBattleBridge::broadcastCharacterState(LanSession& session)
         writer.Key("characterId");
         writer.String(slot.characterId.c_str(), slot.characterId.size());
         writer.Key("ready"); writer.Bool(slot.ready);
+        writer.Key("connected"); writer.Bool(slot.connected);
         writer.EndObject();
     }
     writer.EndArray();
@@ -1199,6 +1393,7 @@ NetworkBattleBridge::CommandResult NetworkBattleBridge::requestEndTurn(
     const std::vector<BattleEvent> before = battle.events();
     battle.clearEvents();
     battle.endTurn();
+    autoSkipDisconnectedTurns(battle);
     const std::vector<BattleEvent> events = battle.events();
     broadcastBattleState(session, run, battle, "END_TURN_RESULT", sequence, &events);
     return CommandResult::EXECUTED;
@@ -1262,6 +1457,18 @@ void NetworkBattleBridge::pollCharacterSelection(LanSession& session)
             setNotice(_lastError);
         }
     }
+
+    std::vector<std::uint8_t> newlyConnected;
+    std::vector<std::uint8_t> newlyDisconnected;
+    syncConnectionState(session, newlyConnected, newlyDisconnected);
+    if (isHost())
+    {
+        for (std::uint8_t playerId : newlyConnected)
+        {
+            sendResumeState(session, playerId, nullptr, nullptr);
+            broadcastCharacterState(session);
+        }
+    }
 }
 
 // 地图场景创建时调用，把阶段从奖励/战斗切回 MAP。
@@ -1307,6 +1514,17 @@ void NetworkBattleBridge::pollMap(LanSession& session, RunState& run)
             setNotice(_lastError);
         }
     }
+
+    std::vector<std::uint8_t> newlyConnected;
+    std::vector<std::uint8_t> newlyDisconnected;
+    syncConnectionState(session, newlyConnected, newlyDisconnected);
+    if (isHost())
+    {
+        for (std::uint8_t playerId : newlyConnected)
+        {
+            sendResumeState(session, playerId, &run, nullptr);
+        }
+    }
 }
 
 // 奖励场景创建时调用，把阶段标记为 REWARD。
@@ -1344,6 +1562,17 @@ void NetworkBattleBridge::pollReward(LanSession& session, RunState& run)
         {
             _lastError = event.detail.empty() ? "连接已断开" : event.detail;
             setNotice(_lastError);
+        }
+    }
+
+    std::vector<std::uint8_t> newlyConnected;
+    std::vector<std::uint8_t> newlyDisconnected;
+    syncConnectionState(session, newlyConnected, newlyDisconnected);
+    if (isHost())
+    {
+        for (std::uint8_t playerId : newlyConnected)
+        {
+            sendResumeState(session, playerId, &run, nullptr);
         }
     }
 }
@@ -1399,10 +1628,25 @@ void NetworkBattleBridge::pollBattle(LanSession& session, RunState& run, Battle&
     if (_stage != Stage::BATTLE) return;
     battle.setLocalPlayer(static_cast<std::size_t>(std::max(0, _localSlot)));
 
+    // 重连后的第一帧：把大厅阶段保存的 RESUME_STATE.snapshot 写入新 Battle。
+    if (!isHost() && !_battleReady && !_resumeBattleSnapshotJson.empty())
+    {
+        rapidjson::Document snapshot;
+        snapshot.Parse(_resumeBattleSnapshotJson.c_str(), _resumeBattleSnapshotJson.size());
+        if (!snapshot.HasParseError() && applyBattleSnapshot(snapshot, battle, run))
+        {
+            _battleDirty = true;
+            _battleReady = true;
+        }
+        _resumeBattleSnapshotJson.clear();
+    }
+
     if (isHost() && !_battleAnnounced)
     {
         _battleAnnounced = true;
         _battleReady = true;
+        // 如果玩家在进入战斗前就已掉线，初始快照直接跳过其回合。
+        autoSkipDisconnectedTurns(battle);
         broadcastBattleState(session, run, battle, "BATTLE_STATE");
     }
 
@@ -1424,6 +1668,23 @@ void NetworkBattleBridge::pollBattle(LanSession& session, RunState& run, Battle&
             setNotice(_lastError);
             _waitingForResult = false;
         }
+    }
+
+    std::vector<std::uint8_t> newlyConnected;
+    std::vector<std::uint8_t> newlyDisconnected;
+    syncConnectionState(session, newlyConnected, newlyDisconnected);
+
+    if (!isHost()) return;
+
+    for (std::uint8_t playerId : newlyConnected)
+    {
+        sendResumeState(session, playerId, &run, &battle);
+    }
+
+    if (!newlyDisconnected.empty() && autoSkipDisconnectedTurns(battle))
+    {
+        _battleDirty = true;
+        broadcastBattleState(session, run, battle, "PLAYER_DISCONNECTED");
     }
 }
 
@@ -1467,7 +1728,7 @@ void NetworkBattleBridge::handleGameMessage(LanSession& session,
     }
     if (action == "PLAY_CARD" || action == "END_TURN" || action == "PLAY_CARD_RESULT"
         || action == "END_TURN_RESULT" || action == "BATTLE_STATE"
-        || action == "ACTION_REJECTED")
+        || action == "ACTION_REJECTED" || action == "PLAYER_DISCONNECTED")
     {
         if (run == nullptr) return;
         if (action != "ACTION_REJECTED" && battle == nullptr)
@@ -1508,6 +1769,7 @@ void NetworkBattleBridge::handleCharacterMessage(LanSession& session,
                 target.name = stringMember(value, "name", target.name);
                 target.characterId = stringMember(value, "characterId");
                 target.ready = boolMember(value, "ready");
+                target.connected = boolMember(value, "connected", true);
             }
             return;
         }
@@ -1681,7 +1943,7 @@ void NetworkBattleBridge::handleBattleMessage(LanSession& session,
         if (message.senderPlayerId != 0 || battle == nullptr) return;
 
         if (action == "BATTLE_STATE" || action == "PLAY_CARD_RESULT"
-            || action == "END_TURN_RESULT")
+            || action == "END_TURN_RESULT" || action == "PLAYER_DISCONNECTED")
         {
             const auto snapshotIt = root.FindMember("snapshot");
             if (snapshotIt == root.MemberEnd()
@@ -1761,6 +2023,7 @@ void NetworkBattleBridge::handleBattleMessage(LanSession& session,
     {
         battle->clearEvents();
         battle->endTurn();
+        autoSkipDisconnectedTurns(*battle);
         const std::vector<BattleEvent> events = battle->events();
         _visualEvents = events;
         _battleDirty = true;
