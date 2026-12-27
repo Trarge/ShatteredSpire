@@ -187,7 +187,7 @@ CARDS += [
          "获得 {0} 点格挡。", [E("BLOCK", 10, 13)], ethereal=True),
     card("ic_hemokinesis", "血液沸腾", "ATTACK", "UNCOMMON", "SINGLE_ENEMY", 1,
          "失去 2 点生命，造成 {0} 点伤害。",
-         [E("TRANSFORM", -2, -2, attribute="HP"), E("DAMAGE", 15, 20)]),
+         [E("TRANSFORM", -2, -2, attribute="HP", target="SELF"), E("DAMAGE", 15, 20)]),
     card("ic_infernal_blade", "地狱之刃", "SKILL", "UNCOMMON", "SELF", 1,
          "（暂未实现）", [E("BLOCK", 0)],
          note="随机生成一张攻击牌；引擎没有「生成卡牌」能力"),

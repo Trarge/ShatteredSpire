@@ -12,6 +12,7 @@
 #include "RunState.h"
 #include "Seed.h"
 #include "Card/Deck.h"
+#include "Card/CardDatabase.h"
 #include "Character/CharacterDatabase.h"
 #include "Core/CharacterSelect.h"
 #include "Core/RunSave.h"
@@ -116,6 +117,10 @@ public:
         runState.resetPlayers(characterIds, initialHp, seed);
         for (auto& p : runState.players) {
             p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副，每张牌独立 uid
+            if (_startedInLan) {
+                // 联机额外初始牌：玻璃球
+                p.deck.push_back(CardDatabase::instance().makeInstance("glass_orb"));
+            }
         }
         grantStarterRelics();
 
@@ -165,6 +170,10 @@ public:
         runState.resetPlayersWithHp(characterIds, hps, seed);
         for (auto& p : runState.players) {
             p.deck = Deck::makeStartingDeck(p.characterId);   // 每人一副
+            if (_startedInLan) {
+                // 联机额外初始牌：玻璃球
+                p.deck.push_back(CardDatabase::instance().makeInstance("glass_orb"));
+            }
         }
         grantStarterRelics();
 

@@ -175,6 +175,8 @@ private:
     void finishCardPlay(const CardDef& def);
 
     void resolveEffect(const CardDef& def, const CardEffect& e, bool upgraded, int targetIndex);
+    void exhaustCard(PlayerSlot& slot, const CardInstance& card);  // 进消耗堆 + 哨卫等被消耗触发
+    void discountBloodForBlood(PlayerSlot& slot);        // 血债血偿：失去一次生命，本场费用 -1
     void applyHandCurses(PlayerSlot& slot);              // 回合结束时手上的诅咒结算
     void applyPlayerPoison(PlayerSlot& slot);            // 回合开始：中毒扣血（无视格挡）后层数 -1
     void applyEnemyPoison(Enemy& enemy);                 // 敌人回合开始：中毒扣血后层数 -1
@@ -209,5 +211,7 @@ private:
     int cardPerTurn = 5;
     int turn = 0;
     Phase phase = Phase::PLAYER;
+    int cardsPlayedThisTurn = 0;   // 常态诅咒：每回合出牌计数
+    int damageDealtThisCard = 0;   // 收割：本次出牌造成的总掉血
 };
 #endif

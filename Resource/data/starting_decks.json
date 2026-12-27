@@ -1,7 +1,8 @@
 {
     "ironclad": [
-        { "id": "*", "count": 1 },
-        { "id": "glass_orb", "count": 1 }
+        { "id": "strike", "count": 5 },
+        { "id": "defend", "count": 4 },
+        { "id": "bash",   "count": 1 }
     ],
     "silent": [
         { "id": "strike",       "count": 5 },

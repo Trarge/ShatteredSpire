@@ -39,7 +39,14 @@ enum class EffectType   { DAMAGE, BLOCK, DRAW, GAIN_ENERGY, APPLY_STATUS, HEAL, 
                            ADD_CARD,      // 往牌堆生成卡牌，attribute = 卡牌 id（"$SELF" = 本牌复制）
                            DOUBLE,        // 翻倍某个属性，attribute = BLOCK/STRENGTH/DEXTERITY
                            GROW,          // 永久成长：每打出一次，本牌数值永久 +value
-                           LOCK };        // 本回合限制：attribute = NO_DRAW/NO_PLAY/NO_ATTACK
+                           LOCK,          // 本回合限制：attribute = NO_DRAW/NO_PLAY/NO_ATTACK
+                           UPGRADE_HAND,  // 随机升级手牌（value = 张数，升级后可升级全部）
+                           PLAY_TOP,      // 免费打出抽牌堆顶的牌并消耗它
+                           RETURN_DISCARD_TOP, // 将弃牌堆随机 value 张牌放到抽牌堆顶
+                           PUT_BACK,      // 将手牌随机 1 张放到抽牌堆顶
+                           EXHUME,        // 从消耗堆随机拿 1 张牌回手牌
+                           COPY_HAND_CARD,// 随机复制手牌中一张攻击/能力牌，value = 复制张数
+                           THORNS };      // 本回合受到攻击时反伤（value = 反伤伤害）
 
 // 卡牌关键字：位标志，可组合（def.hasKeyword(CardKeyword::EXHAUST)）
 // 对应 JSON 字段：exhaust / ethereal / unplayable / xCost
@@ -49,6 +56,7 @@ enum class CardKeyword : std::uint32_t {
     ETHEREAL   = 1u << 1,   // 虚无：回合结束仍留在手里则消耗
     UNPLAYABLE = 1u << 2,   // 不可打出（诅咒/状态牌）
     XCOST      = 1u << 3,   // X 费：打出时消耗全部能量
+    INNATE     = 1u << 4,   // 固有：战斗开始时必定在起手牌
 };
 
 inline std::uint32_t operator|(CardKeyword a, CardKeyword b) {
@@ -83,6 +91,8 @@ struct CardEffect{
     std::string pile;
 
     bool timesFromX = false;   // true = times 取 X 费牌的 X（旋风斩）
+    int  timesUpgraded = -1;   // 升级后的 times/力量倍率，-1 = 不变（重刃）
+    std::string condition;     // 效果条件：TARGET_VULNERABLE / TARGET_KILLED / ENEMY_INTENDS_ATTACK
 };
 
 // 一张牌的模板；JSON 里不写的字段用注释中的缺省值
@@ -100,6 +110,7 @@ struct CardDef{
     int costUpgraded;           // 升级后费用，-1 = 不变
 
     bool canUpgrade;            // 是否可升级
+    std::string condition;      // 可打出条件：ONLY_ATTACKS_IN_HAND（碰撞）
 
     // 关键字位掩码：EXHAUST / ETHEREAL / UNPLAYABLE / XCOST 的组合
     std::uint32_t keywords = 0;

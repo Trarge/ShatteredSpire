@@ -45,8 +45,7 @@
                 "valueUpgraded": -1,
                 "times": 1
             }
-        ],
-        "note": "虚无（ethereal）字段已标记，但引擎暂未实现「回合结束自动消耗」"
+        ]
     },
     {
         "uid": "ic_curse_of_the_bell",
@@ -164,8 +163,7 @@
                 "valueUpgraded": -1,
                 "times": 1
             }
-        ],
-        "note": "「单回合最多打 3 张」尚未实现"
+        ]
     },
     {
         "uid": "ic_pain",
@@ -275,7 +273,8 @@
         "costUpgraded": -1,
         "canUpgrade": false,
         "keywords": [
-            "UNPLAYABLE"
+            "UNPLAYABLE",
+            "INNATE"
         ],
         "effects": [
             {
@@ -284,7 +283,6 @@
                 "valueUpgraded": -1,
                 "times": 1
             }
-        ],
-        "note": "「固有」尚未实现"
+        ]
     }
 ]

@@ -15,12 +15,17 @@ namespace DisplaySettings
 {
     bool isFullscreen()
     {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
         auto* view = dynamic_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
         return view != nullptr && view->isFullscreen();
+#else
+        return false;   // Android 等移动平台没有窗口全屏/窗口化切换
+#endif
     }
 
     void apply(bool fullscreen)
     {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
         auto* view = dynamic_cast<GLViewImpl*>(Director::getInstance()->getOpenGLView());
         if (view == nullptr)
         {
@@ -35,7 +40,9 @@ namespace DisplaySettings
         {
             view->setWindowed(kWindowWidth, kWindowHeight);
         }
-
+#else
+        (void)fullscreen;
+#endif
         UserDefault::getInstance()->setBoolForKey(kKey, fullscreen);
         UserDefault::getInstance()->flush();
     }

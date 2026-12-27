@@ -1,3 +1,6 @@
+// 缩短中间产物路径，避免 Windows GNU ld 的 260 字符 MAX_PATH 限制
+buildDir = new File(rootProject.projectDir, "../build/a")
+
 import org.gradle.internal.os.OperatingSystem
 
 apply plugin: 'com.android.application'

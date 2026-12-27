@@ -49,6 +49,13 @@ namespace{
             {"DOUBLE", EffectType::DOUBLE},
             {"GROW", EffectType::GROW},
             {"LOCK", EffectType::LOCK},
+            {"UPGRADE_HAND", EffectType::UPGRADE_HAND},
+            {"PLAY_TOP", EffectType::PLAY_TOP},
+            {"RETURN_DISCARD_TOP", EffectType::RETURN_DISCARD_TOP},
+            {"PUT_BACK", EffectType::PUT_BACK},
+            {"EXHUME", EffectType::EXHUME},
+            {"COPY_HAND_CARD", EffectType::COPY_HAND_CARD},
+            {"THORNS", EffectType::THORNS},
         };
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
@@ -68,6 +75,7 @@ namespace{
             {"ETHEREAL",   CardKeyword::ETHEREAL},
             {"UNPLAYABLE", CardKeyword::UNPLAYABLE},
             {"XCOST",      CardKeyword::XCOST},
+            {"INNATE",     CardKeyword::INNATE},
         };
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
@@ -97,6 +105,8 @@ namespace{
         e.valueFrom     = getStr(j, "valueFrom", "");        // DAMAGE：动态数值来源（BLOCK 等）
         e.pile          = getStr(j, "pile", "");             // ADD_CARD：DRAW / DISCARD / HAND
         e.timesFromX    = getBool(j, "timesFromX", false);   // X 费牌：times = X
+        e.timesUpgraded = getInt(j, "timesUpgraded", -1);     // 升级后的段数（重刃）
+        e.condition     = getStr(j, "condition", "");          // 效果条件
 
         if (!j.HasMember("target"))       e.target = cardTarget;          // 缺省跟随整张牌
         else if (!toTarget(getStr(j, "target", ""), e.target)) { err = "未知 effect.target"; return false; }
@@ -118,6 +128,7 @@ namespace{
         d.cost        = getInt(j, "cost", 1);
         d.costUpgraded= getInt(j, "costUpgraded", -1);
         d.canUpgrade  = getBool(j, "canUpgrade", true);
+        d.condition   = getStr(j, "condition", "");            // 可打出条件（碰撞）
 
         // 关键字："keywords": ["EXHAUST", "ETHEREAL", "UNPLAYABLE", "XCOST"]
         d.keywords = 0;

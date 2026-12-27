@@ -1315,7 +1315,7 @@ void BattleScene::rebuildHand()
             continue;
         }
 
-        const int cost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
+        const int cost = ((inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost) - inst.constModifier;
         card->setPlayable(myTurn && me.energy >= cost);
         card->setDamageResolver([this](int base) {
             return _battle->localCharacter().outgoingDamage(base);
@@ -1591,7 +1591,7 @@ void BattleScene::syncHandAnimated(const HandSnapshot& before, bool handWiped, f
             continue;
         }
 
-        const int cost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
+        const int cost = ((inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost) - inst.constModifier;
         card->setPlayable(myTurn && me.energy >= cost);
         card->setDamageResolver([this](int base) {
             return _battle->localCharacter().outgoingDamage(base);
@@ -2042,7 +2042,7 @@ void BattleScene::onCardClicked(int handIndex)
         _cards[_selected]->setSelected(false);
     }
 
-    const int cost = (inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost;
+    const int cost = ((inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost) - inst.constModifier;
     if (_battle->localCharacter().energy < cost)
     {
         // 能量不足：牌泛红抖动 + 红字上飘

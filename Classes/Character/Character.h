@@ -141,6 +141,7 @@ struct Character
         energy = maxEnergy;
 
         // 上回合的"本回合限制"到此失效
+        if (power("thorns") > 0) powers.erase("thorns");   // 荆棘只持续到下次自己回合开始
         noDrawThisTurn   = false;
         noPlayThisTurn   = false;
         noAttackThisTurn = false;
