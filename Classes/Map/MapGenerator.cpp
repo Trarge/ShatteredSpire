@@ -35,7 +35,7 @@ int chooseNextColumn(const RouteRow& row, int col, int cols, Rng& rng)
     return candidates[rng.range(0, static_cast<int>(candidates.size()) - 1)];
 }
 
-MapNodeType chooseNodeType(int row, int rows, Rng& rng)
+MapNodeType chooseNodeType(int row, int rows, int chapter, Rng& rng)
 {
     if (row == 0) return MapNodeType::MONSTER;
     if (row == rows / 2 - 1) return MapNodeType::TREASURE;
@@ -44,7 +44,8 @@ MapNodeType chooseNodeType(int row, int rows, Rng& rng)
 
     const int roll = rng.range(1, 100);
     if (row == 1) return roll <= 75 ? MapNodeType::MONSTER : MapNodeType::REST;
-    if (roll <= 55) return MapNodeType::MONSTER;
+    // 普通随机行的精英占比依次为 25%、35%、45%，保留休整概率。
+    if (roll <= 55 - 10 * (chapter - 1)) return MapNodeType::MONSTER;
     return roll <= 80 ? MapNodeType::ELITE : MapNodeType::REST;
 }
 
@@ -54,6 +55,7 @@ MapGraph MapGenerator::generate(std::uint32_t runSeed, const MapConfig& config)
 {
     MapGraph graph;
     graph.seed = runSeed;
+    graph.chapter = std::max(1, std::min(kChapterCount, config.chapter));
     graph.totalRows = std::max(4, config.totalRows);
     graph.totalCols = std::max(3, config.totalCols);
     const int pathCount = std::max(2, config.pathCount);
@@ -87,7 +89,7 @@ MapGraph MapGenerator::generate(std::uint32_t runSeed, const MapConfig& config)
             node.id = static_cast<int>(graph.nodes.size());
             node.row = row;
             node.col = point.first;
-            node.type = chooseNodeType(row, graph.totalRows, mapRng);
+            node.type = chooseNodeType(row, graph.totalRows, graph.chapter, mapRng);
             do {
                 node.encounterSeed = mapRng.nextUInt();
             } while (node.encounterSeed == 0);

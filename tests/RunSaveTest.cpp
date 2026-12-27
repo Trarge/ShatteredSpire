@@ -83,7 +83,7 @@ void expectSameMap(const DungeonMap& expected, const DungeonMap& actual)
 {
     const auto& a = expected.graph();
     const auto& b = actual.graph();
-    expect(a.seed == b.seed && a.totalRows == b.totalRows && a.totalCols == b.totalCols &&
+    expect(a.chapter == b.chapter && a.seed == b.seed && a.totalRows == b.totalRows && a.totalCols == b.totalCols &&
            a.bossNodeId == b.bossNodeId && a.nodes.size() == b.nodes.size(), "Map dimensions or seed changed");
     for (std::size_t i = 0; i < a.nodes.size(); ++i) {
         const auto& x = a.nodes[i];
@@ -128,6 +128,34 @@ void expectSameRun(const RunState& expected, const RunState& actual)
 void testMemory(const RunState& run)
 {
     const std::string json = RunSave::serialize(run);
+    rapidjson::Document legacy;
+    legacy.Parse(json.c_str());
+    expect(legacy["version"].GetInt() == 2 && legacy.HasMember("chapter"), "Missing V2 chapter");
+    legacy["version"].SetInt(1);
+    legacy.RemoveMember("chapter");
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    legacy.Accept(writer);
+    RunState migrated;
+    expect(RunSave::deserialize(buffer.GetString(), migrated), "Cannot migrate V1 checkpoint");
+    expectSameRun(run, migrated);
+
+    // V1 也可以使用非默认行列数，迁移后再写 V2 仍须保留同一路线。
+    RunState custom;
+    custom.reset("ironclad", 80, kSeed);
+    custom.map.generate(kSeed, MapConfig{7, 6, 3});
+    advanceToTreasure(custom);
+    legacy.Parse(RunSave::serialize(custom).c_str());
+    legacy["version"].SetInt(1);
+    legacy.RemoveMember("chapter");
+    legacy.RemoveMember("legacyLayout");
+    buffer.Clear();
+    writer.Reset(buffer);
+    legacy.Accept(writer);
+    expect(RunSave::deserialize(buffer.GetString(), migrated), "Lost V1 custom map");
+    expectSameRun(custom, migrated);
+    expect(RunSave::deserialize(RunSave::serialize(migrated), migrated), "Lost migrated layout");
+    expectSameRun(custom, migrated);
     expect(json == RunSave::serialize(run), "Serialization must be deterministic");
     RunState restored;
     std::string error = "old error";
@@ -198,6 +226,10 @@ void testBadSaves(const RunState& run)
     tamper("Wrong version accepted", [](rapidjson::Document& doc) {
         doc["version"].SetInt(RunSave::kFormatVersion + 1);
     });
+    tamper("Missing chapter accepted", [](rapidjson::Document& doc) { doc.RemoveMember("chapter"); });
+    tamper("Unknown chapter accepted", [](rapidjson::Document& doc) { doc["chapter"].SetInt(4); });
+    tamper("Mismatched chapter accepted", [](rapidjson::Document& doc) { doc["chapter"].SetInt(2); });
+    tamper("Wrong chapter floor accepted", [](rapidjson::Document& doc) { doc["floor"].SetInt(99); });
     tamper("Excess HP accepted", [](rapidjson::Document& doc) {
         auto& player = doc["players"][0];
         player["hp"].SetInt(player["maxHp"].GetInt() + 1);
@@ -489,7 +521,39 @@ void testGameManagerSaveRestore()
             }
         }
         expect(route.map.progress().bossDefeated, "Boss was not defeated");
+        reject(route, "Chapter reward screen accepted as checkpoint");
+        for (int chapter = 2; chapter <= 3; ++chapter) {
+            run = route;
+            expect(!game.clearSavedRunOnRunEnd(path) && game.hasSavedRun(path), "Intermediate boss deleted save");
+            expect(run.advanceChapter() && game.saveCurrentRun(path), "Cannot save next chapter");
+            const RunState start = run;
+            game.returnToMenu();
+            expect(game.continueSavedRun(path), "Cannot resume chapter start");
+            expectSameRun(start, run);
+            advanceToTreasure(run);
+            const RunState mid = run;
+            expect(game.saveCurrentRun(path), "Cannot save chapter progress");
+            game.returnToMenu();
+            expect(game.continueSavedRun(path), "Cannot continue chapter progress");
+            expectSameRun(mid, run);
+            while (!run.map.progress().bossDefeated) {
+                const auto next = run.map.availableNextNodeIds();
+                expect(!next.empty(), "Missing route after resume");
+                const auto entered = run.enterMapNode(next.front());
+                expect(entered.accepted, "Invalid node after resume");
+                if (entered.nextState == GameState::BATTLE)
+                    expect(run.completeCurrentMapNode().accepted, "Cannot settle after resume");
+            }
+            route = run;
+        }
+        expect(route.isVictory(), "Last chapter was not completed");
+        expect(!game.saveCurrentRun(path), "Completed run saved");
+        expect(RunSave::saveToFile(checkpoint, path), "Cannot restore checkpoint fixture");
+        game.returnToMenu();
+        expect(game.continueSavedRun(path), "Cannot restore initial solo checkpoint");
+        expected.reseed(kSeed);
         reject(route, "Completed run accepted");
+        std::cout << "[PASS] V1 migration, all chapter checkpoints and final victory\n";
 
         testContinueCardUid(invalidPath, checkpoint);
         testRunEndProtection(path, route);
@@ -519,13 +583,13 @@ int main(int argc, char** argv)
         testRelicProgress();
         std::cout << "[PASS] Memory round trip, deterministic JSON, map and card UIDs\n";
         testBadSaves(run);
-        std::cout << "[PASS] 6 invalid saves rejected without changing the original run\n";
+        std::cout << "[PASS] 10 invalid saves rejected without changing the original run\n";
         testDisk(run);
         std::cout << "[PASS] Disk round trip, overwrite, corrupt save, write/rename failures and cleanup\n";
         testGameManagerSaveRestore();
         std::cout << "[PASS] Rejected resume preserves card UID, valid resume synchronizes it\n";
         std::cout << "[PASS] Multiplayer and disconnect isolation, solo defeat/victory and menu discard\n";
-        std::cout << "[PASS] GameManager checkpoint, failed continue preserves files, retry, map and RNG restore, 6 save/resume rejections and cleanup\n";
+        std::cout << "[PASS] GameManager checkpoint, failed continue preserves files, retry, map and RNG restore, 7 save/resume rejections and cleanup\n";
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';
         return EXIT_FAILURE;

@@ -8,7 +8,7 @@
 //   3. 刷怪：进入战斗后读 run.map.buildCurrentEncounter()，用其中的
 //      enemyIds、hpMultiplier、encounterSeed 初始化这场战斗。
 //   4. 战后：胜利时调用 run.completeCurrentMapNode()，用返回值显示每人金币、
-//      遗物和首领通关状态，再根据 nextState 决定界面跳转。
+//      遗物和本章 Boss 状态。通过非最终章时，完成选牌后调用 run.advanceChapter()。
 #ifndef MAP_H
 #define MAP_H
 
@@ -32,11 +32,14 @@ enum class MapNodeType
     EVENT
 };
 
+constexpr int kChapterCount = 3;
+
 struct MapConfig
 {
     int totalRows = 8;
     int totalCols = 5;
     int pathCount = 3;
+    int chapter = 1;
 };
 
 struct MapNode
@@ -51,6 +54,7 @@ struct MapNode
 
 struct MapGraph
 {
+    int chapter = 1;
     std::uint32_t seed = 0;
     int totalRows = 0;
     int totalCols = 0;
@@ -101,12 +105,15 @@ class DungeonMap
 {
 public:
     void generate(std::uint32_t seed, const MapConfig& config = {});
+    // 第一章沿用旧种子，后续章节仅依赖整局种子和章节号。
+    bool generateChapter(std::uint32_t runSeed, int chapter);
     void reset();
 
     bool empty() const { return _graph.nodes.empty(); }
     const MapGraph& graph() const { return _graph; }
     const MapProgress& progress() const { return _progress; }
     const MapNode* currentNode() const;
+    int currentFloor() const;
     bool isVisited(int nodeId) const;
 
     std::vector<int> availableNextNodeIds() const;
