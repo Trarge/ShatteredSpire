@@ -21,6 +21,14 @@ MapNodeOutcome RunState::completeCurrentMapNode()
     return map.completeCurrentNode(*this);
 }
 
+bool RunState::advanceChapter()
+{
+    if (players.empty() || isDead() || !map.progress().bossDefeated || isVictory()) return false;
+    if (!map.generateChapter(seed, currentChapter() + 1)) return false;
+    floor = 1;
+    return true;
+}
+
 std::vector<RelicId> RunState::allOwnedRelicIds() const
 {
     std::vector<RelicId> ids;

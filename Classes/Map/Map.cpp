@@ -27,9 +27,10 @@ MapNodeOutcome outcomeFor(const MapNode& node, const RunState& run)
     return outcome;
 }
 
-RelicRarity chooseRewardRarity(Rng& rng, MapNodeType type)
+RelicRarity chooseRewardRarity(Rng& rng, MapNodeType type, int chapter)
 {
-    const int roll = rng.range(1, 100);
+    // 每过一章，精英与宝箱的稀有遗物概率提高 10 个百分点。
+    const int roll = rng.range(1, 100) + 10 * (chapter - 1);
     if (type == MapNodeType::ELITE) return roll <= 60 ? RelicRarity::UNCOMMON : RelicRarity::RARE;
     if (roll <= 60) return RelicRarity::COMMON;
     return roll <= 90 ? RelicRarity::UNCOMMON : RelicRarity::RARE;
@@ -45,7 +46,7 @@ std::vector<RelicReward> grantNodeRelics(RunState& run, Rng& rng, MapNodeType ty
                                    RelicRarity::RARE, RelicRarity::BOSS};
 
     for (const auto& player : run.players) {
-        const auto rarity = chooseRewardRarity(rng, type);
+        const auto rarity = chooseRewardRarity(rng, type, run.currentChapter());
         auto id = database.rollRelic(rng, excluded, rarity, player.characterId);
         for (const auto next : fallback) {
             if (!id.empty()) break;
@@ -85,6 +86,17 @@ void DungeonMap::generate(std::uint32_t seed, const MapConfig& config)
     _progress = {};
 }
 
+bool DungeonMap::generateChapter(std::uint32_t runSeed, int chapter)
+{
+    if (chapter < 1 || chapter > kChapterCount) return false;
+    static constexpr MapConfig chapters[kChapterCount] = {
+        {8, 5, 3, 1}, {9, 6, 4, 2}, {10, 7, 5, 3}
+    };
+    const auto chapterSeed = runSeed ^ (0x9E3779B9u * static_cast<std::uint32_t>(chapter - 1));
+    generate(chapterSeed, chapters[chapter - 1]);
+    return true;
+}
+
 void DungeonMap::reset()
 {
     _graph = {};
@@ -94,6 +106,12 @@ void DungeonMap::reset()
 const MapNode* DungeonMap::currentNode() const
 {
     return _graph.findNode(_progress.currentNodeId);
+}
+
+int DungeonMap::currentFloor() const
+{
+    const auto* node = currentNode();
+    return node ? node->row + 1 : 1;
 }
 
 bool DungeonMap::isVisited(int nodeId) const
@@ -142,7 +160,7 @@ MapNodeOutcome DungeonMap::enterNode(RunState& run, int nodeId)
     _progress.currentNodeId = nodeId;
     _progress.visitedNodeIds.push_back(nodeId);
     _progress.currentNodeResolved = outcome.nextState == GameState::MAP;
-    run.floor = node.row + 1;
+    run.floor = currentFloor();
     return outcome;
 }
 
@@ -162,17 +180,19 @@ MapEncounterSpec DungeonMap::buildCurrentEncounter() const
     const auto& pool = database.isLoaded() && !database.allIds().empty() ? database.allIds() : fallback;
     Rng rng(node->encounterSeed);
 
+    const int extraChapters = _graph.chapter - 1;
     int count = 1;
     switch (node->type) {
     case MapNodeType::MONSTER:
         count = rng.range(1, 2);
+        encounter.hpMultiplier = 1.0f + 0.1f * extraChapters;
         break;
     case MapNodeType::ELITE:
         count = 2;
-        encounter.hpMultiplier = 1.35f;
+        encounter.hpMultiplier = 1.35f + 0.15f * extraChapters;
         break;
     case MapNodeType::BOSS:
-        encounter.hpMultiplier = 2.5f;
+        encounter.hpMultiplier = 2.5f + 0.5f * extraChapters;
         break;
     default:
         break;
@@ -190,17 +210,19 @@ MapNodeOutcome DungeonMap::completeCurrentNode(RunState& run)
     if (!node || _progress.currentNodeResolved || !isBattleNode(node->type)) return {};
 
     auto outcome = outcomeFor(*node, run);
+    const int extraChapters = _graph.chapter - 1;
     Rng rewardRng(node->encounterSeed ^ 0x52575244u);
     switch (node->type) {
     case MapNodeType::MONSTER:
-        outcome.goldGranted = rewardRng.range(15, 25);
+        outcome.goldGranted = rewardRng.range(15, 25) + 5 * extraChapters;
         break;
     case MapNodeType::ELITE:
-        outcome.goldGranted = rewardRng.range(30, 40);
+        outcome.goldGranted = rewardRng.range(30, 40) + 10 * extraChapters;
         outcome.grantedRelics = grantNodeRelics(run, rewardRng, node->type);
         break;
     case MapNodeType::BOSS:
-        outcome.goldGranted = rewardRng.range(80, 100);
+        outcome.goldGranted = rewardRng.range(80, 100) + 20 * extraChapters;
+        if (_graph.chapter == kChapterCount) outcome.nextState = GameState::GAME_OVER;
         outcome.bossDefeated = true;
         break;
     default:
@@ -233,7 +255,7 @@ bool DungeonMap::restoreProgress(int currentNodeId, bool currentNodeResolved, bo
             previous = node;
         }
 
-        // 只有已结算的 Boss 节点代表通关，两个方向都要校验。
+        // 只有已结算的 Boss 节点代表本章完成，两个方向都要校验。
         const bool isBossNode = currentNodeId == _graph.bossNodeId;
         const bool expectedBossDefeated = isBossNode && currentNodeResolved;
         if (bossDefeated != expectedBossDefeated) return false;

@@ -360,6 +360,7 @@ void writeRunState(Writer& writer, const RunState& run)
 {
     writer.StartObject();
     writer.Key("seed"); writer.Uint(run.seed);
+    writer.Key("chapter"); writer.Int(run.currentChapter());
     writer.Key("floor"); writer.Int(run.floor);
 
     writer.Key("players");
@@ -417,7 +418,9 @@ bool readRunState(const rapidjson::Value& value, RunState& output)
     RunState loaded;
     loaded.seed = seedIt->value.GetUint();
     loaded.floor = intMember(value, "floor", 1);
-    loaded.map.generate(loaded.seed);
+    // 旧快照只有第一章；新快照的章节号必须有效，不能静默降回第一章。
+    const int chapter = value.HasMember("chapter") ? intMember(value, "chapter") : 1;
+    if (!loaded.map.generateChapter(loaded.seed, chapter)) return false;
 
     const auto playersIt = value.FindMember("players");
     if (playersIt == value.MemberEnd() || !playersIt->value.IsArray()) return false;
@@ -466,6 +469,7 @@ bool readRunState(const rapidjson::Value& value, RunState& output)
         return false;
     }
 
+    if (loaded.floor != loaded.map.currentFloor()) return false;
     output = std::move(loaded);
     return true;
 }
@@ -1170,7 +1174,7 @@ bool NetworkBattleBridge::takeRunStart(std::uint32_t& seed,
 // 房主广播完整 RunState（以及推进节点时的 outcome）。
 // 调用位置：requestMapNode()、房主接收成员 MAP_SELECT_NODE、
 // chooseRewardCard() 发放奖励卡，以及进入地图时的 MAP_SYNC。
-void NetworkBattleBridge::broadcastRunState(LanSession& session,
+bool NetworkBattleBridge::broadcastRunState(LanSession& session,
                                             const RunState& run,
                                             const MapNodeOutcome* outcome,
                                             const char* reason)
@@ -1186,7 +1190,7 @@ void NetworkBattleBridge::broadcastRunState(LanSession& session,
         writer.Key("outcome"); writeOutcome(writer, *outcome);
     }
     writer.EndObject();
-    sendPayload(session, std::string(buffer.GetString(), buffer.GetSize()));
+    return sendPayload(session, std::string(buffer.GetString(), buffer.GetSize()));
 }
 
 // 处理地图节点命令。
@@ -1204,6 +1208,7 @@ bool NetworkBattleBridge::requestMapNode(LanSession& session,
         Writer writer(buffer);
         writer.StartObject();
         writer.Key("action"); writer.String("MAP_SELECT_NODE");
+        writer.Key("chapter"); writer.Int(run.currentChapter());
         writer.Key("nodeId"); writer.Int(nodeId);
         writer.EndObject();
         sendPayload(session, std::string(buffer.GetString(), buffer.GetSize()));
@@ -1534,6 +1539,8 @@ void NetworkBattleBridge::enterRewardScene(LanSession& session)
     (void)session;
     if (!active()) return;
     _stage = Stage::REWARD;
+    std::fill(std::begin(_chapterReady), std::end(_chapterReady), false);
+    _chapterExitPending = false;
     _hostMapStateSent = false;
     _battleAnnounced = false;
     _battleReady = false;
@@ -1572,9 +1579,49 @@ void NetworkBattleBridge::pollReward(LanSession& session, RunState& run)
     {
         for (std::uint8_t playerId : newlyConnected)
         {
+            // 奖励期间重连的成员直接回地图，无法再次按下确认。
+            if (playerId < kMaxPlayers) _chapterReady[playerId] = true;
             sendResumeState(session, playerId, &run, nullptr);
         }
+        if (!run.map.progress().bossDefeated || !_chapterReady[0] || _chapterExitPending) return;
+        for (const auto& slot : _characterSlots)
+        {
+            if (slot.connected && slot.playerId < kMaxPlayers && !_chapterReady[slot.playerId]) return;
+        }
+
+        // 只有广播成功才替换房主的地图。队友的选牌命令已先于确认命令处理。
+        RunState next = run;
+        if (!next.isVictory() && !next.advanceChapter()) return;
+        if (!broadcastRunState(session, next, nullptr, "CHAPTER_END")) return;
+        run = std::move(next);
+        _chapterReady[0] = false;
+        _chapterExitPending = true;
     }
+}
+
+bool NetworkBattleBridge::finishChapterRewards(LanSession& session, const RunState& run)
+{
+    if (_stage != Stage::REWARD || !run.map.progress().bossDefeated ||
+        _localPlayerId >= kMaxPlayers || _chapterReady[_localPlayerId]) return false;
+    if (!isHost())
+    {
+        rapidjson::StringBuffer buffer;
+        Writer writer(buffer);
+        writer.StartObject();
+        writer.Key("action"); writer.String("CHAPTER_READY");
+        writer.Key("chapter"); writer.Int(run.currentChapter());
+        writer.EndObject();
+        if (!sendPayload(session, std::string(buffer.GetString(), buffer.GetSize()))) return false;
+    }
+    _chapterReady[_localPlayerId] = true;
+    return true;
+}
+
+bool NetworkBattleBridge::takeChapterExit()
+{
+    const bool pending = _chapterExitPending;
+    _chapterExitPending = false;
+    return pending;
 }
 
 // 处理三选一奖励卡牌。
@@ -1594,6 +1641,8 @@ NetworkBattleBridge::CommandResult NetworkBattleBridge::chooseRewardCard(
         Writer writer(buffer);
         writer.StartObject();
         writer.Key("action"); writer.String("REWARD_PICK_CARD");
+        writer.Key("chapter"); writer.Int(run.currentChapter());
+        writer.Key("nodeId"); writer.Int(run.map.progress().currentNodeId);
         writer.Key("cardId"); writer.String(cardId.c_str(), cardId.size());
         writer.Key("upgraded"); writer.Bool(upgraded);
         writer.EndObject();
@@ -1714,8 +1763,15 @@ void NetworkBattleBridge::handleGameMessage(LanSession& session,
         return;
     }
     if (action == "MAP_SELECT_NODE" || action == "RUN_STATE"
-        || action == "REWARD_PICK_CARD")
+        || action == "REWARD_PICK_CARD" || action == "CHAPTER_READY")
     {
+        // 成员可能比房主更早进入奖励页，等战斗场景切换后再按原顺序处理。
+        if (_stage == Stage::BATTLE && (action == "CHAPTER_READY" || action == "REWARD_PICK_CARD" ||
+            (action == "RUN_STATE" && stringMember(root, "reason") == "REWARD_CARD")))
+        {
+            _deferredMessages.push_back(message);
+            return;
+        }
         if (run != nullptr && (_stage == Stage::MAP || _stage == Stage::REWARD))
         {
             handleMapMessage(session, message, root, *run);
@@ -1844,6 +1900,7 @@ void NetworkBattleBridge::handleMapMessage(LanSession& session,
         const auto runIt = root.FindMember("run");
         if (runIt == root.MemberEnd() || !readRunState(runIt->value, run)) return;
 
+        if (stringMember(root, "reason") == "CHAPTER_END") _chapterExitPending = true;
         const auto outcomeIt = root.FindMember("outcome");
         if (outcomeIt != root.MemberEnd() && outcomeIt->value.IsObject())
         {
@@ -1862,11 +1919,21 @@ void NetworkBattleBridge::handleMapMessage(LanSession& session,
         return;
     }
 
+    // 章节切换后节点编号会从零开始，旧命令不能落在新地图的同号节点上。
+    if (intMember(root, "chapter") != run.currentChapter()) return;
+    if (action == "CHAPTER_READY")
+    {
+        if (_stage == Stage::REWARD && run.map.progress().bossDefeated &&
+            message.senderPlayerId < kMaxPlayers && slotOfPlayer(message.senderPlayerId) >= 0)
+            _chapterReady[message.senderPlayerId] = true;
+        return;
+    }
     if (action == "REWARD_PICK_CARD")
     {
+        if (intMember(root, "nodeId", -1) != run.map.progress().currentNodeId) return;
         const int slot = slotOfPlayer(message.senderPlayerId);
         if (slot < 0 || message.senderPlayerId >= kMaxPlayers) return;
-        if (_rewardPicked[message.senderPlayerId])
+        if (_rewardPicked[message.senderPlayerId] || (_stage == Stage::REWARD && _chapterReady[message.senderPlayerId]))
         {
             setNotice("该玩家本次奖励已经选过卡牌");
             return;

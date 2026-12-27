@@ -7,7 +7,8 @@ struct RunState;
 
 namespace RunSave {
 
-constexpr int kFormatVersion = 1;
+// V2 保存章节号，V1 按第一章读取。
+constexpr int kFormatVersion = 2;
 
 // 将整局状态序列化为格式化的可读 JSON 字符串（PrettyWriter）
 std::string serialize(const RunState& run);

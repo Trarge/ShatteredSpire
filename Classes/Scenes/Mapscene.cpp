@@ -17,7 +17,7 @@ namespace
 {
     const char* const kMapHint = "点击金色节点前进";
     const float kNodeRadius = 20.0f;   // 节点半径
-    const float kRowGap     = 54.0f;   // 行间距
+    const float kTopY       = 510.0f;  // 预留顶部状态栏空间
     const float kColGap     = 118.0f;  // 列间距
     const float kBottomY    = 132.0f;  // 第 0 行的 y
 
@@ -133,6 +133,13 @@ void MapScene::update(float dt)
 
     // 每帧收房主广播的 RunState/outcome；成员不在这里计算节点规则。
     bridge.pollMap(gm.lanSession(), gm.getRunState());
+    // 章末掉线重连会直接回到地图，等房主推送新章节或最终通关。
+    if (bridge.takeChapterExit() && gm.getRunState().isVictory())
+    {
+        unscheduleUpdate();
+        SceneRouter::goTo(GameState::GAME_OVER);
+        return;
+    }
     if (bridge.takeRunStateRefresh())
     {
         refreshTopBarValues();
@@ -177,8 +184,6 @@ void MapScene::buildBackground()
 void MapScene::buildTopBar()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
-    auto& gm = GameManager::getInstance();
-    auto& run = gm.getRunState();
 
     _topBar = TopBar::create(
         [this]() {
@@ -198,18 +203,8 @@ void MapScene::buildTopBar()
     _topBar->setPosition(origin.x, origin.y + 592.0f);
     this->addChild(_topBar, 12);
 
-    if (run.players.empty())
-    {
-        return;
-    }
-
-    const int slot = gm.characterSelect().localIndex();
-    const auto& me = run.at(slot >= 0 ? static_cast<std::size_t>(slot) : 0);
-    _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
-    _topBar->setGold(me.money);
     _topBar->setPotions(0);
-    _topBar->setDeckCount(static_cast<int>(me.deck.size()));
-    _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
+    refreshTopBarValues();
 }
 
 void MapScene::refreshTopBarValues()
@@ -223,7 +218,7 @@ void MapScene::refreshTopBarValues()
     _topBar->setPlayer(me.characterId == "silent" ? "静默猎手" : "铁甲战士", me.hp, me.maxHp);
     _topBar->setGold(me.money);
     _topBar->setDeckCount(static_cast<int>(me.deck.size()));
-    _topBar->setCenterText(StringUtils::format("第 %d 层", std::max(1, run.floor)));
+    _topBar->setCenterText(StringUtils::format("第 %d 章 · 第 %d 层", run.currentChapter(), std::max(1, run.floor)));
 }
 
 Vec2 MapScene::nodePosition(int row, int col) const
@@ -234,7 +229,8 @@ Vec2 MapScene::nodePosition(int row, int col) const
 
     const int cols = std::max(1, graph.totalCols);
     const float x = origin.x + 480.0f + (static_cast<float>(col) - (cols - 1) * 0.5f) * kColGap;
-    const float y = origin.y + kBottomY + static_cast<float>(row) * kRowGap;
+    const float rowGap = (kTopY - kBottomY) / std::max(1, graph.totalRows - 1);
+    const float y = origin.y + kBottomY + static_cast<float>(row) * rowGap;
     return Vec2(x, y);
 }
 
@@ -368,10 +364,9 @@ void MapScene::refreshMap()
         }
     }
 
-    // 已通关：提示
-    if (progress.bossDefeated && _hint != nullptr)
+    if (_hint && GameManager::getInstance().networkBattleBridge().active())
     {
-        _hint->setString("已通关！点右上角「菜单」返回");
+        _hint->setString(progress.bossDefeated ? "等待队伍完成章节结算…" : kMapHint);
     }
 }
 

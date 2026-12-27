@@ -66,7 +66,7 @@ private:
     std::vector<Row> _rows;
     cocos2d::Node* _listLayer = nullptr;
     cocos2d::Label* _hint = nullptr;
-    bool _bossDefeated = false;
+    bool _waitingForTeam = false;
 
     // 三选一浮层
     cocos2d::Node* _cardOverlay = nullptr;

@@ -87,6 +87,10 @@ public:
     bool takeMapOutcome(MapNodeOutcome& outcome);
     bool takeRunStateRefresh();
 
+    // 章末先确认个人奖励。房主等在线玩家都确认后统一换图或通关。
+    bool finishChapterRewards(LanSession& session, const RunState& run);
+    bool takeChapterExit();
+
     CommandResult chooseRewardCard(LanSession& session,
                                    RunState& run,
                                    const std::string& cardId,
@@ -160,7 +164,7 @@ private:
                       std::uint8_t playerId,
                       const std::string& payload);
     void broadcastCharacterState(LanSession& session);
-    void broadcastRunState(LanSession& session,
+    bool broadcastRunState(LanSession& session,
                            const RunState& run,
                            const MapNodeOutcome* outcome = nullptr,
                            const char* reason = "RUN_SYNC");
@@ -209,6 +213,8 @@ private:
     std::uint32_t _lastAcceptedSequence[kMaxPlayers] = {};
     std::uint32_t _lastSubmittedSequence = 0;
     bool _rewardPicked[kMaxPlayers] = {};
+    bool _chapterReady[kMaxPlayers] = {};
+    bool _chapterExitPending = false;
 
     std::vector<NetworkMessage> _deferredMessages;
     std::string _resumeBattleSnapshotJson;

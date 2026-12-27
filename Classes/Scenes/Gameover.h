@@ -12,7 +12,7 @@
  * 数据来源：
  *   * 层数 / 关卡 / 金币 / 牌组：GameManager 里的 RunState
  *   * 击杀 / 战斗场次：UI 侧的 RunStats（新开一局时清零）
- *   * 胜/败：RunState 地图进度里的 bossDefeated
+ *   * 胜/败：RunState::isVictory() 只认最后一章的 Boss
  */
 class GameoverScene : public cocos2d::Layer
 {

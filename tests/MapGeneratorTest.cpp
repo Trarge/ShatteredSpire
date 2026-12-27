@@ -294,6 +294,89 @@ void testFullRun()
     expect(restored.empty() && restored.progress().visitedNodeIds.empty(), "Reset clears both map and route");
 }
 
+void testChapterProgression()
+{
+    RunState run;
+    run.resetPlayers({"ironclad", "silent"}, 80, 3000000123u);
+    run.local().deck.push_back({"strike", true, 0, 17u});
+    run.cardBonus[17u] = 6;
+    expect(sameGraph(run.map.graph(), MapGenerator::generate(run.seed)), "Chapter one changed");
+    for (int chapter = 1; chapter <= 3; ++chapter) {
+        const auto& graph = run.map.graph();
+        expect(run.currentChapter() == chapter && graph.totalRows == 7 + chapter &&
+               run.floor == 1 && run.map.progress().visitedNodeIds.empty(), "Wrong chapter start");
+        checkGraph(graph);
+        expect(!run.advanceChapter() && !run.isVictory(), "Cannot skip a chapter");
+        for (int id : routeThrough(graph, graph.bossNodeId)) {
+            const auto entered = run.enterMapNode(id);
+            expect(entered.accepted, "Broken chapter path");
+            if (entered.nextState != GameState::BATTLE) continue;
+            const auto spec = run.map.buildCurrentEncounter();
+            if (entered.nodeType == MapNodeType::BOSS) {
+                expect(spec.hpMultiplier == 2.5f + 0.5f * (chapter - 1), "Boss difficulty did not scale");
+            }
+            expect(!run.advanceChapter(), "Unfinished battle allowed chapter change");
+            const auto result = run.completeCurrentMapNode();
+            expect(result.accepted && !run.completeCurrentMapNode().accepted, "Duplicate settlement");
+            if (result.bossDefeated) {
+                expect(result.goldGranted >= 80 + 20 * (chapter - 1) &&
+                       result.goldGranted <= 100 + 20 * (chapter - 1), "Wrong chapter boss gold");
+                expect(result.nextState == (chapter == 3 ? GameState::GAME_OVER : GameState::MAP),
+                       "Wrong post-boss destination");
+            }
+        }
+        expect(run.map.progress().bossDefeated && run.isVictory() == (chapter == 3),
+               "Only the third boss ends the run");
+        const auto before = run;
+        if (chapter == 3) {
+            expect(!run.advanceChapter() && run.isVictory(), "Advanced past final chapter");
+            break;
+        }
+        for (auto& player : run.players) player.hp = 0;
+        expect(!run.advanceChapter(), "Defeated party advanced");
+        run = before;
+        run.local().hp = 19;
+        run.players[1].hp = 0;
+        expect(run.advanceChapter() && !run.advanceChapter(), "Chapter must advance exactly once");
+        expect(run.seed == before.seed && run.map.graph().seed != before.map.graph().seed &&
+               run.players.size() == 2 && run.local().hp == 19 && run.players[1].hp == 0 &&
+               run.local().money == before.local().money && run.local().deck.front().upgraded &&
+               run.local().relics.size() == before.local().relics.size() && run.cardBonus.at(17u) == 6,
+               "Changing maps must preserve both players and permanent growth");
+        auto replay = before;
+        expect(replay.advanceChapter() && sameGraph(replay.map.graph(), run.map.graph()),
+               "Chapter generation depends on mutable player state");
+    }
+    run.reset("ironclad", 80, 17u);
+    expect(run.currentChapter() == 1 && !run.isVictory(), "New run retained the last chapter");
+}
+
+void testNetworkChapterResume()
+{
+    network::LanSession session;
+    network::NetworkBattleBridge bridge;
+    RunState member;
+    member.reset("ironclad", 80, 7);
+    std::string stage;
+    // 对应房主的 RESUME_STATE 消息，恢复到第二章第一个战斗节点。
+    auto resume = [&](int chapter) {
+        const std::string payload =
+            R"({"action":"RESUME_STATE","stage":"MAP","run":{"seed":3000000123,"floor":1,"chapter":)"
+            + std::to_string(chapter) +
+            R"(,"players":[{"uid":1,"hp":37}],"map":{"currentNodeId":0,"currentNodeResolved":true,)"
+            R"("bossDefeated":false,"visitedNodeIds":[0]}}})";
+        return bridge.restoreResumedState(session, member, payload, stage);
+    };
+
+    DungeonMap expected;
+    expect(expected.generateChapter(3000000123u, 2) && resume(2) && stage == "MAP" &&
+           sameGraph(member.map.graph(), expected.graph()) && member.local().hp == 37 &&
+           member.map.availableNextNodeIds() == expected.graph().findNode(0)->nextIds,
+           "Reconnection restored the wrong chapter or route");
+    expect(!resume(4) && member.currentChapter() == 2 && member.local().hp == 37,
+           "Invalid network chapter replaced current map");
+}
+
 void testRestoreNodeFlags()
 {
     DungeonMap map;
@@ -382,6 +465,8 @@ int main(int argc, char** argv)
     expect(EnemyDatabase::instance().load("data/enemies/index.json"), "Could not load enemy definitions");
     testOpeningEntryPoints();
     testFullRun();
+    testChapterProgression();
+    testNetworkChapterResume();
     testRestoreNodeFlags();
     testTreasureFallbackAndRestMinimum();
     std::cout << "Map generation, progression, and restore tests passed\n";
