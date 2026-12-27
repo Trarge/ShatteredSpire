@@ -820,13 +820,28 @@ void BattleScene::refreshStats()
 
     // 玩家：每个玩家都刷（名字 / 护甲 / 状态 / 血条目标值）
     auto statusesOf = [](const Character& ch) {
+        // 临时力量/敏捷（如「屈伸」：本回合 +2 力量）也要显示：
+        // 伤害/格挡结算用的是 strength + tmpStrength，状态条只显示 permanent 会看起来「没有状态」
+        const int strengthTotal  = ch.strength + ch.tmpStrength;
+        const int dexterityTotal = ch.dexterity + ch.tmpDexterity;
+
         std::vector<StatusEntry> list = {
-            { "力", Color3B(196, 88, 62),  ch.strength },
-            { "敏", Color3B(88, 168, 108), ch.dexterity },
+            { "力", Color3B(196, 88, 62),  strengthTotal },
+            { "敏", Color3B(88, 168, 108), dexterityTotal },
             { "易", Color3B(150, 92, 190), ch.vulnerable },
             { "弱", Color3B(108, 120, 152), ch.weak },
             { "毒", Color3B(110, 172, 72), ch.poison },
         };
+        if (ch.tmpStrength > 0)
+        {
+            list[0].desc = StringUtils::format(
+                "力量：每层使攻击伤害 +1（其中临时 %d 层，本回合结束消失）", ch.tmpStrength);
+        }
+        if (ch.tmpDexterity > 0)
+        {
+            list[1].desc = StringUtils::format(
+                "敏捷：每层使获得的格挡 +1（其中临时 %d 层，本回合结束消失）", ch.tmpDexterity);
+        }
 
         std::vector<std::string> powerIds;
         for (const auto& kv : ch.powers)
