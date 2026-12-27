@@ -78,7 +78,7 @@ struct RunState
         }
         floor = 1;
         seed  = newseed;
-        map.generate(newseed);
+        map.generateChapter(seed, 1);
     }
 
     // 多人开局：每人一个角色 id
@@ -97,6 +97,11 @@ struct RunState
 
     MapNodeOutcome enterMapNode(int nodeId);
     MapNodeOutcome completeCurrentMapNode();
+
+    // 章节号与图一起保存。Boss 奖励处理完毕后才能换图，floor 表示章内层数。
+    int currentChapter() const { return map.graph().chapter; }
+    bool isVictory() const { return currentChapter() == kChapterCount && map.progress().bossDefeated; }
+    bool advanceChapter();
 
     std::size_t playerCount() const { return players.size(); }
 

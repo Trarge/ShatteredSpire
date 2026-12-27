@@ -68,7 +68,8 @@ private:
         else if (state.isDead()) reason = "玩家已阵亡，无法保存或续玩";
         else if (state.map.empty()) reason = "地图尚未生成，无法保存或续玩";
         else if (!state.map.progress().currentNodeResolved) reason = "当前节点尚未结算，无法保存或续玩";
-        else if (state.map.progress().bossDefeated) reason = "本局已通关，无法保存或续玩";
+        else if (state.isVictory()) reason = "本局已通关，无法保存或续玩";
+        else if (state.map.progress().bossDefeated) reason = "请先领取章节奖励并进入下一章";
 
         if (!reason) return true;
         if (outError) *outError = reason;
@@ -233,7 +234,7 @@ public:
     // 战败和通关共用这个入口。联机局即使已经断开，也不能删除单机进度。
     bool clearSavedRunOnRunEnd(const std::string& path = "") const {
         if (_startedInLan || isLanSessionActive() || runState.players.size() != 1) return false;
-        if (!runState.isDead() && !runState.map.progress().bossDefeated) return false;
+        if (!runState.isDead() && !runState.isVictory()) return false;
         return clearSavedRun(path);
     }
 

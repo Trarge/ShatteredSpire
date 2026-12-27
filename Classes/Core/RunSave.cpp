@@ -17,7 +17,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <exception>
 #include <map>
 #include <unordered_set>
 #include <utility>
@@ -138,7 +137,7 @@ bool readId(const Value& value, std::string& out)
     return true;
 }
 
-bool readMap(const Value& map, RunState& parsed, std::string* error)
+bool readMap(const Value& map, int chapter, bool legacyLayout, RunState& parsed, std::string* error)
 {
     int totalRows, totalCols, currentNodeId;
     bool hasMap, currentNodeResolved, bossDefeated;
@@ -160,22 +159,25 @@ bool readMap(const Value& map, RunState& parsed, std::string* error)
     }
 
     if (!hasMap) {
-        if (currentNodeId != -1 || !currentNodeResolved || bossDefeated || !visitedNodeIds.empty())
+        if (chapter != 1 || currentNodeId != -1 || !currentNodeResolved || bossDefeated || !visitedNodeIds.empty())
             return fail(error, "没有地图时不能带有探索进度");
         return true;
     }
 
-    // V1 固定铺三条路径，先用原种子重建地图，再逐条校验走过的边。
-    try {
+    // 旧地图允许自定义尺寸，固定三条路线。先限制尺寸，避免坏档触发巨量分配。
+    if (legacyLayout) {
+        if (chapter != 1 || totalRows < 4 || totalRows > 256 || totalCols < 3 || totalCols > 256)
+            return fail(error, "旧版地图的章节或尺寸无效");
         parsed.map.generate(parsed.seed, MapConfig{totalRows, totalCols, 3});
-    } catch (const std::exception&) {
-        return fail(error, "map 的尺寸过大，无法重建地图");
-    }
+    } else if (!parsed.map.generateChapter(parsed.seed, chapter))
+        return fail(error, "无效的地图章节");
     const auto& graph = parsed.map.graph();
     if (graph.totalRows != totalRows || graph.totalCols != totalCols)
         return fail(error, "map 的行列数与重建后的地图不一致");
     if (!parsed.map.restoreProgress(currentNodeId, currentNodeResolved, bossDefeated, visitedNodeIds))
         return fail(error, "map 的访问路径、当前位置或通关标志不合法");
+    if (parsed.floor != parsed.map.currentFloor())
+        return fail(error, "floor 与本章地图进度不一致");
     return true;
 }
 
@@ -242,10 +244,16 @@ std::string serialize(const RunState& run)
     writer.StartObject();
     writer.Key("version"); writer.Int(kFormatVersion);
     writer.Key("seed");    writer.Uint(run.seed);
+    writer.Key("chapter"); writer.Int(run.currentChapter());
     writer.Key("floor");   writer.Int(run.floor);
 
     const auto& graph = run.map.graph();
     const auto& progress = run.map.progress();
+    const MapConfig firstChapter;
+    if (run.currentChapter() == 1 && !run.map.empty() &&
+        (graph.totalRows != firstChapter.totalRows || graph.totalCols != firstChapter.totalCols)) {
+        writer.Key("legacyLayout"); writer.Bool(true);
+    }
     writer.Key("map");
     writer.StartObject();
     writer.Key("hasMap");              writer.Bool(!run.map.empty());
@@ -293,8 +301,12 @@ static bool deserializeChecked(const std::string& jsonText, RunState& outRun,
     RunState parsed;
     int version;
     if (!doc.IsObject()) return fail(outError, "存档根节点必须是对象");
-    if (!readInt(field(doc, "version"), version) || version != kFormatVersion)
+    if (!readInt(field(doc, "version"), version) || (version != 1 && version != kFormatVersion))
         return fail(outError, "存档 version 缺失或不受支持");
+    int chapter = 1;
+    if (version == 1 && doc.HasMember("chapter")) return fail(outError, "旧档不能指定章节");
+    if (version == kFormatVersion && (!readInt(field(doc, "chapter"), chapter) ||
+        chapter < 1 || chapter > kChapterCount)) return fail(outError, "chapter 缺失或越界");
     if (!readUint(field(doc, "seed"), parsed.seed)) return fail(outError, "seed 必须是 32 位无符号整数");
     if (!readInt(field(doc, "floor"), parsed.floor) || parsed.floor < 0)
         return fail(outError, "floor 必须是非负整数");
@@ -309,7 +321,11 @@ static bool deserializeChecked(const std::string& jsonText, RunState& outRun,
         parsed.cardBonus[uid] = bonus;
     }
     if (!readPlayers(field(doc, "players"), parsed, outError)) return false;
-    if (!readMap(field(doc, "map"), parsed, outError)) return false;
+    bool legacyLayout = version == 1;
+    if (doc.HasMember("legacyLayout") && (version == 1 ||
+        !readBool(field(doc, "legacyLayout"), legacyLayout) || !legacyLayout || chapter != 1))
+        return fail(outError, "旧版地图标记无效");
+    if (!readMap(field(doc, "map"), chapter, legacyLayout, parsed, outError)) return false;
     if (validate && !validate(parsed, outError)) return false;
 
     // 检查全部通过后，才更新全局发牌编号和调用方的整局数据。

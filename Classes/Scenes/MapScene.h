@@ -3,8 +3,11 @@
 
 #include "cocos2d.h"
 #include <string>
+#include <vector>
 
 class TopBar;
+class RelicBar;
+class Tooltip;
 struct MapNodeOutcome;
 
 /**
@@ -37,9 +40,18 @@ private:
     void showToast(const std::string& text);
     void saveCheckpoint();
 
+    // 宝箱：弹出获得的遗物（图片 + 名称 + 效果）
+    void showRelicPopup(const std::vector<std::string>& relicIds);
+    void openNextRelicPopup();
+    void closeRelicPopup();
+
     cocos2d::Vec2 nodePosition(int row, int col) const;
 
     TopBar* _topBar = nullptr;
+    RelicBar* _relicBar = nullptr;
+    Tooltip* _tooltip = nullptr;
+    cocos2d::Node* _relicPopup = nullptr;
+    std::vector<std::string> _relicPopupQueue;
     cocos2d::Node* _mapLayer = nullptr;
     cocos2d::Label* _toast = nullptr;
     cocos2d::Label* _hint = nullptr;

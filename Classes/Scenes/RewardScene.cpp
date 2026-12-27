@@ -56,8 +56,12 @@ bool RewardScene::init()
 
     rebuildList();
 
-    // 底部：下一页
-    auto nextLabel = Label::createWithSystemFont("下一页 →", Theme::font(), 26);
+    const auto& run = GameManager::getInstance().getRunState();
+    std::string destination = "返回地图 →";
+    if (run.isVictory()) destination = "通关结算 →";
+    else if (run.map.progress().bossDefeated)
+        destination = StringUtils::format("进入第 %d 章 →", run.currentChapter() + 1);
+    auto nextLabel = Label::createWithSystemFont(destination, Theme::font(), 26);
     nextLabel->setColor(Theme::gold());
     nextLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
     auto nextItem = MenuItemLabel::create(nextLabel, CC_CALLBACK_1(RewardScene::onNextPage, this));
@@ -84,6 +88,20 @@ void RewardScene::update(float dt)
     // 奖励阶段只收房主的 RUN_STATE（含权威卡牌 uid）和定向拒绝。
     bridge.pollReward(*_lanSession, gm.getRunState());
     bridge.takeRunStateRefresh();
+    // 房主断线时中继会关闭房间，继续等待将永远收不到换章消息。
+    if (_lanSession->state() == network::SessionState::CLOSED)
+    {
+        unscheduleUpdate();
+        gm.leaveGameToMenu();
+        SceneRouter::goTo(GameState::MENU);
+        return;
+    }
+    if (bridge.takeChapterExit())
+    {
+        unscheduleUpdate();
+        SceneRouter::goTo(gm.getRunState().isVictory() ? GameState::GAME_OVER : GameState::MAP);
+        return;
+    }
     std::string notice;
     if (bridge.takeNotice(notice) && _hint != nullptr)
     {
@@ -125,8 +143,7 @@ void RewardScene::collectRewards()
 
     // 结算当前地图节点：金币 / 遗物在这里入账，返回的是"给了什么"，用来展示
     const MapNodeOutcome outcome = run.completeCurrentMapNode();
-    _bossDefeated = outcome.bossDefeated;
-    if (_bossDefeated)
+    if (run.isVictory())
     {
         gm.clearSavedRunOnRunEnd();   // 仅清理单机通关存档
     }
@@ -142,6 +159,7 @@ void RewardScene::collectRewards()
 
     for (const auto& reward : outcome.grantedRelics)
     {
+        if (reward.playerUid != gm.localRunPlayer().uid) continue;
         const RelicDef* def = RelicDatabase::instance().find(reward.relicId);
         Row row;
         row.kind   = Kind::RELIC;
@@ -230,7 +248,7 @@ void RewardScene::rebuildList()
 
 void RewardScene::onRowClicked(int index)
 {
-    if (index < 0 || index >= static_cast<int>(_rows.size()))
+    if (_waitingForTeam || index < 0 || index >= static_cast<int>(_rows.size()))
     {
         return;
     }
@@ -424,6 +442,7 @@ void RewardScene::onNextPage(Ref* sender)
 {
     CC_UNUSED_PARAM(sender);
 
+    if (_waitingForTeam) return;
     bool hasUnclaimed = false;
     for (const auto& row : _rows)
     {
@@ -518,6 +537,27 @@ void RewardScene::closeUnclaimedDialog()
 
 void RewardScene::goNext()
 {
-    // Boss 关：进通关结算；普通关：回地图继续
-    SceneRouter::goTo(_bossDefeated ? GameState::GAME_OVER : GameState::MAP);
+    auto& game = GameManager::getInstance();
+    auto& run = game.getRunState();
+    if (run.map.progress().bossDefeated)
+    {
+        if (_networkReward)
+        {
+            _waitingForTeam = game.networkBattleBridge().finishChapterRewards(*_lanSession, run);
+            _hint->setString(_waitingForTeam ? "等待队友完成领奖…" : "确认失败，请重试");
+            return;
+        }
+        if (run.isVictory())
+        {
+            SceneRouter::goTo(GameState::GAME_OVER);
+            return;
+        }
+        // 选牌或明确跳过后才换图，由新地图的初始化入口保存完整检查点。
+        if (!run.advanceChapter())
+        {
+            _hint->setString("无法进入下一章");
+            return;
+        }
+    }
+    SceneRouter::goTo(GameState::MAP);
 }

@@ -77,11 +77,11 @@ void LanLobbyScene::buildUi()
     // ---- 连接行：服务器 / 名字 / 连接 ----
     addInputBox(Size(320, 38), "ws://127.0.0.1:34567",
                 Vec2(cx - 190.0f, kRowY), 128, &_serverInput);
-    _serverInput->setText("ws://127.0.0.1:34567");
+    _serverInput->setString("ws://127.0.0.1:34567");
 
     addInputBox(Size(160, 38), "玩家名称",
                 Vec2(cx + 110.0f, kRowY), 32, &_nameInput);
-    _nameInput->setText("Player");
+    _nameInput->setString("Player");
 
     addLabel("服务器", Vec2(cx - 430.0f, kRowY), 20, Theme::dim(), Vec2(0.0f, 0.5f));
     addLabel("名字", Vec2(cx - 20.0f, kRowY), 20, Theme::dim(), Vec2(0.0f, 0.5f));
@@ -122,7 +122,7 @@ void LanLobbyScene::buildUi()
     // 掉线/返回菜单后本地保留了重连 token，自动填回原房间码方便直接恢复。
     if (!_lanSession->reconnectRoomCode().empty())
     {
-        _roomCodeInput->setText(_lanSession->reconnectRoomCode().c_str());
+        _roomCodeInput->setString(_lanSession->reconnectRoomCode());
     }
 
     auto joinLabel = Label::createWithSystemFont("加入房间", Theme::font(), 24);
@@ -192,33 +192,64 @@ void LanLobbyScene::addPanel(const Vec2& bottomLeft, const Size& size)
 }
 
 void LanLobbyScene::addInputBox(const Size& inputSize, const std::string& placeholder,
-                                const Vec2& position, int maxLength, ui::EditBox** out)
+                                const Vec2& position, int maxLength, ui::TextField** out)
 {
-    // 背景框：EditBox 的 Scale9Sprite 没有贴图时不显示，单独画一个底
+    const Vec2 bottomLeft(position.x - inputSize.width * 0.5f, position.y - inputSize.height * 0.5f);
+
+    // 背景框
     auto back = LayerColor::create(Color4B(48, 52, 62, 255), inputSize.width, inputSize.height);
-    back->setPosition(position.x - inputSize.width * 0.5f, position.y - inputSize.height * 0.5f);
+    back->setPosition(bottomLeft);
     addChild(back, 3);
 
+    // 聚焦高亮（正在输入时显示，给玩家反馈）
+    auto focus = LayerColor::create(Color4B(96, 82, 46, 220), inputSize.width, inputSize.height);
+    focus->setPosition(bottomLeft);
+    focus->setVisible(false);
+    addChild(focus, 3);
+
     auto border = DrawNode::create();
-    border->drawRect(Vec2(position.x - inputSize.width * 0.5f, position.y - inputSize.height * 0.5f),
+    border->drawRect(bottomLeft,
                      Vec2(position.x + inputSize.width * 0.5f, position.y + inputSize.height * 0.5f),
                      Color4F(Color3B(100, 96, 110)));
     addChild(border, 3);
 
-    auto normal = ui::Scale9Sprite::create();
-    normal->setContentSize(inputSize);
+    // 用 ui::TextField（cocos 自己画的输入框）而不是 ui::EditBox（Win32 原生编辑框）：
+    // 全屏模式下原生编辑框拿不到键盘焦点，文字输不进去。
+    auto field = ui::TextField::create(placeholder, Theme::font(), 20);
+    field->ignoreContentAdaptWithSize(true);
+    field->setContentSize(inputSize);
+    field->setMaxLengthEnabled(true);
+    field->setMaxLength(maxLength);
+    field->setTextColor(Color4B(Theme::text()));
+    field->setPlaceHolderColor(Color4B(Theme::dim()));
+    field->setTouchAreaEnabled(true);
+    field->setTouchSize(inputSize);
+    field->setPosition(position);
+    field->addEventListener([focus](Ref*, ui::TextField::EventType type) {
+        if (type == ui::TextField::EventType::ATTACH_WITH_IME)
+        {
+            focus->setVisible(true);
+        }
+        else if (type == ui::TextField::EventType::DETACH_WITH_IME)
+        {
+            focus->setVisible(false);
+        }
+    });
+    addChild(field, 4);
 
-    auto edit = ui::EditBox::create(inputSize, normal);
-    edit->setPlaceHolder(placeholder.c_str());
-    edit->setFontSize(20);
-    edit->setFontColor(Theme::text());
-    edit->setMaxLength(maxLength);
-    edit->setPosition(position);
-    addChild(edit, 4);
+    // 兜底：点在输入框背景上也能进入输入状态
+    // （TextField 自己的命中区域如果没吃到点击，事件会继续往下传到这里）
+    auto click = EventListenerTouchOneByOne::create();
+    click->setSwallowTouches(true);
+    click->onTouchBegan = [field](Touch*, Event*) {
+        field->attachWithIME();
+        return true;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(click, back);
 
     if (out != nullptr)
     {
-        *out = edit;
+        *out = field;
     }
 }
 
@@ -233,10 +264,8 @@ void LanLobbyScene::onConnect(Ref* sender)
         return;
     }
 
-    const std::string serverUrl =
-        _serverInput->getText() ? _serverInput->getText() : "";
-    const std::string playerName =
-        _nameInput->getText() ? _nameInput->getText() : "";
+    const std::string serverUrl = _serverInput->getString();
+    const std::string playerName = _nameInput->getString();
 
     if (serverUrl.empty() || playerName.empty())
     {
@@ -287,8 +316,7 @@ void LanLobbyScene::onJoinRoom(Ref* sender)
         return;
     }
 
-    const std::string roomCode =
-        _roomCodeInput->getText() ? _roomCodeInput->getText() : "";
+    const std::string roomCode = _roomCodeInput->getString();
 
     if (roomCode.empty())
     {

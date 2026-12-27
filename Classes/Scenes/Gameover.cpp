@@ -34,8 +34,7 @@ bool GameoverScene::init()
         return false;
     }
 
-    // 胜/败判定：Boss 已击败 = 通关
-    _victory = GameManager::getInstance().getRunState().map.progress().bossDefeated;
+    _victory = GameManager::getInstance().getRunState().isVictory();
 
     buildBackground();
     buildStats();
@@ -124,8 +123,8 @@ void GameoverScene::buildStats()
 
     const std::vector<StatRow> rows = {
         { "角色",       characterName(me.characterId) },
-        { "到达层数",   StringUtils::format("第 %d 层", std::max(1, run.floor)) },
-        { "通过关卡",   StringUtils::format("%d 个", static_cast<int>(run.map.progress().visitedNodeIds.size())) },
+        { "到达层数",   StringUtils::format("第 %d 章 · 第 %d 层", run.currentChapter(), std::max(1, run.floor)) },
+        { "本章探索",   StringUtils::format("%d 个", static_cast<int>(run.map.progress().visitedNodeIds.size())) },
         { "战斗场次",   StringUtils::format("%d 场", RunStats::battles()) },
         { "击杀怪物",   StringUtils::format("%d 只", RunStats::kills()) },
         { "获得金币",   StringUtils::format("%d", me.money) },
