@@ -1,4 +1,4 @@
-﻿#include "Enemy/EnemyDatabase.h"
+#include "Enemy/EnemyDatabase.h"
 #include "cocos2d.h"
 #include "json/document.h"
 #include "json/error/en.h"
@@ -13,6 +13,7 @@ bool toActionType(const std::string& s, EnemyActionType& out)
     if (s == "ATTACK") { out = EnemyActionType::ATTACK; return true; }
     if (s == "BLOCK")  { out = EnemyActionType::BLOCK;  return true; }
     if (s == "BUFF")   { out = EnemyActionType::BUFF;   return true; }
+    if (s == "ADD_CARD") { out = EnemyActionType::ADD_CARD; return true; }
     return false;
 }
 
@@ -71,6 +72,14 @@ bool parseAction(const rapidjson::Value& j, EnemyAction& a, std::string& err)
 
     if (a.type == EnemyActionType::BUFF) {
         if (!toStatus(getStr(j, "status", ""), a.status)) { err = "BUFF 缺少合法 status"; return false; }
+    }
+    if (a.type == EnemyActionType::ADD_CARD) {
+        a.cardId = getStr(j, "card", "");
+        a.pile = getStr(j, "pile", "DISCARD");
+        if (a.cardId.empty()) { err = "ADD_CARD 缺少 card"; return false; }
+        if (a.pile != "DRAW" && a.pile != "DISCARD" && a.pile != "HAND") {
+            err = "ADD_CARD pile 只能是 DRAW / DISCARD / HAND"; return false;
+        }
     }
     return true;
 }

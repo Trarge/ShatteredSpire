@@ -112,6 +112,12 @@
                 "type": "BUFF",
                 "status": "STRENGTH",
                 "value": 2
+            },
+            {
+                "type": "ADD_CARD",
+                "card": "ic_dazed",
+                "pile": "DRAW",
+                "times": 1
             }
         ]
     },
@@ -151,6 +157,12 @@
             {
                 "type": "ATTACK",
                 "value": 6
+            },
+            {
+                "type": "ADD_CARD",
+                "card": "ic_wound",
+                "pile": "DISCARD",
+                "times": 2
             }
         ]
     },
@@ -168,6 +180,12 @@
                 "type": "BUFF",
                 "status": "STRENGTH",
                 "value": 2
+            },
+            {
+                "type": "ADD_CARD",
+                "card": "ic_doubt",
+                "pile": "DRAW",
+                "times": 1
             }
         ]
     },
@@ -189,6 +207,12 @@
             {
                 "type": "ATTACK",
                 "value": 7
+            },
+            {
+                "type": "ADD_CARD",
+                "card": "ic_burn",
+                "pile": "DISCARD",
+                "times": 1
             }
         ]
     },

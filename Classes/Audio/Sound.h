@@ -105,7 +105,7 @@ namespace Sound
         if (!AudioEngine::lazyInit()) return;
         const char* bgms[] = { "bgm_menu", "bgm_map", "bgm_battle", "bgm_boss" };
         for (const char* key : bgms) AudioEngine::preload(audioPath(key));
-        const char* effects[] = { "click", "card", "hit", "hurt", "turn", "victory", "defeat" };
+        const char* effects[] = { "click", "card", "hit", "hurt", "buff", "debuff", "heal", "turn", "victory", "defeat" };
         for (const char* key : effects) AudioEngine::preload(audioPath(key));
     }
 

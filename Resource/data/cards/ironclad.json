@@ -483,7 +483,7 @@
     {
         "uid": "ic_warcry",
         "name": "战吼",
-        "description": "抽 {0} 张牌，随机将 1 张手牌放到抽牌堆顶。消耗。",
+        "description": "抽 {0} 张牌，随机将 1 张手牌放到抽牌堆顶。",
         "type": "SKILL",
         "rarity": "COMMON",
         "target": "SELF",
@@ -1083,7 +1083,7 @@
     {
         "uid": "ic_rampage",
         "name": "暴走",
-        "description": "造成 {0} 点伤害。每次打出本牌，本次战斗伤害永久 +5（升级 +8）。",
+        "description": "造成 {0} 点伤害。每次打出本牌，本场战斗中此牌的伤害增加 {1} 点。",
         "type": "ATTACK",
         "rarity": "UNCOMMON",
         "target": "SINGLE_ENEMY",
@@ -1096,10 +1096,11 @@
                 "value": 8,
                 "valueUpgraded": 10,
                 "times": 1,
-                "valueFrom": "CARD_BONUS"
+                "valueFrom": "CARD_BATTLE_BONUS"
             },
             {
                 "type": "GROW",
+                "attribute": "BATTLE",
                 "value": 5,
                 "valueUpgraded": 8,
                 "times": 1
@@ -1513,7 +1514,7 @@
     {
         "uid": "ic_exhume",
         "name": "掘墓",
-        "description": "随机将消耗堆 1 张牌拿回手牌。消耗。",
+        "description": "随机将消耗堆 1 张牌拿回手牌。",
         "type": "SKILL",
         "rarity": "RARE",
         "target": "SELF",
@@ -1681,7 +1682,7 @@
     {
         "uid": "ic_offering",
         "name": "供奉",
-        "description": "失去 6 点生命，获得 2 点能量，抽 {2} 张牌。消耗。",
+        "description": "失去 6 点生命，获得 2 点能量，抽 {2} 张牌。",
         "type": "SKILL",
         "rarity": "RARE",
         "target": "SELF",

@@ -196,3 +196,34 @@ void CharacterView::playSlash()
     slash->runAction(Spawn::create(ScaleTo::create(0.10f, 1.0f), nullptr));
     burst->runAction(Spawn::create(ScaleTo::create(0.10f, 1.0f), nullptr));
 }
+
+void CharacterView::playAura(Aura kind)
+{
+    const bool down = kind == Aura::Debuff;
+    const bool heal = kind == Aura::Heal;
+    const Color4F color = heal ? Color4F(.35f, 1, .62f, 1)
+        : down ? Color4F(.82f, .44f, 1, 1) : Color4F(1, .83f, .29f, 1);
+    for (int i = 0; i < 7; ++i)
+    {
+        auto mark = DrawNode::create();
+        const float r = 4.f + (i * 5 % 3);
+        const float dir = down ? -1.f : 1.f;
+        if (heal)
+        {
+            mark->drawSolidRect(Vec2(-r,-2), Vec2(r,2), color);
+            mark->drawSolidRect(Vec2(-2,-r), Vec2(2,r), color);
+        }
+        else
+        {
+            for (int side : {-1, 1})
+                mark->drawSegment(Vec2(side*r, -dir*r*.5f), Vec2(0, dir*r*.5f), 1.8f, color);
+        }
+        mark->setPosition(_width * (.11f + .13f*i), _height * ((down ? .73f : .16f) + .06f*(i%3)));
+        addChild(mark, 30);
+        mark->setOpacity(0);
+        mark->runAction(Sequence::create(DelayTime::create(.035f * (i*3%7)),
+            Spawn::create(MoveBy::create(.54f, Vec2(0, dir*_height*.55f)),
+                Sequence::create(FadeIn::create(.08f), DelayTime::create(.20f), FadeOut::create(.26f), nullptr),
+                nullptr), RemoveSelf::create(), nullptr));
+    }
+}

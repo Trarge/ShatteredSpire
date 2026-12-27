@@ -21,7 +21,7 @@ namespace
     const float kRowWidth  = 560.0f;
     const float kRowHeight = 74.0f;
     const float kRowGap    = 88.0f;
-    const float kRowTopY   = 470.0f;
+    const float kListCenterY = 326.0f;
 }
 
 Scene* RewardScene::createScene()
@@ -172,6 +172,21 @@ void RewardScene::collectRewards()
     }
 
     // 卡牌奖励（三选一）：真正需要玩家操作的奖励
+    if (run.players.empty()) return;
+    const auto& player = gm.localRunPlayer();
+    auto& cards = CardDatabase::instance();
+    const auto& pool = cards.idsOfPool(player.characterId);
+    if (pool.empty()) return;
+
+    // 同一玩家在同一节点重进奖励场景时仍得到原来的选项。
+    const auto* node = run.map.currentNode();
+    Rng rewardRng((node ? node->encounterSeed : run.seed) ^ (player.uid * 0x9E3779B9u) ^ 0x43415244u);
+    for (int i = 0; i < 3; ++i)
+    {
+        const int pick = rewardRng.range(0, static_cast<int>(pool.size()) - 1);
+        _offered.push_back(cards.makeInstance(pool[static_cast<std::size_t>(pick)]));
+    }
+
     Row card;
     card.kind   = Kind::CARD;
     card.title  = "卡牌奖励：三选一";
@@ -190,10 +205,13 @@ void RewardScene::rebuildList()
 
     const auto origin = Director::getInstance()->getVisibleOrigin();
 
+    // 以奖励组的中心定位，行节点的锚点在左下角。
+    const float firstY = origin.y + kListCenterY - kRowHeight * 0.5f
+        + (static_cast<float>(_rows.size()) - 1.0f) * kRowGap * 0.5f;
     for (std::size_t i = 0; i < _rows.size(); ++i)
     {
         Row& row = _rows[i];
-        const float y = origin.y + kRowTopY - kRowGap * static_cast<float>(i);
+        const float y = firstY - kRowGap * static_cast<float>(i);
 
         auto node = Node::create();
         node->setContentSize(Size(kRowWidth, kRowHeight));
@@ -279,27 +297,8 @@ void RewardScene::openCardPicker()
         return;
     }
 
-    auto& gm = GameManager::getInstance();
-    RunState& run = gm.getRunState();
-    if (run.players.empty())
-    {
-        return;
-    }
-
-    const auto& pool = CardDatabase::instance().idsOfPool(gm.localRunPlayer().characterId);
-    if (pool.empty())
-    {
-        return;
-    }
-
-    _offered.clear();
+    if (_offered.empty()) return;
     _selected = -1;
-
-    for (int i = 0; i < 3; ++i)
-    {
-        const int pick = gm.getRng().range(0, static_cast<int>(pool.size()) - 1);
-        _offered.push_back(CardDatabase::instance().makeInstance(pool[static_cast<std::size_t>(pick)]));
-    }
 
     const auto origin = Director::getInstance()->getVisibleOrigin();
 

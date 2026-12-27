@@ -18,7 +18,10 @@ void PowerHooks::onTurnStart(Battle& battle, PlayerSlot& slot)
     Character& c = slot.character;
 
     // 恶魔形态：每回合获得力量
-    if (const int v = c.power("demon_form")) c.strength += v;
+    if (const int v = c.power("demon_form")) {
+        c.strength += v;
+        battle.recordStatus(battle.playerIndexOf(slot), -1, StatusType::STRENGTH, v);
+    }
 
     // 残忍：失去 1 点生命并抽牌
     if (const int v = c.power("brutality")) {
@@ -30,6 +33,24 @@ void PowerHooks::onTurnStart(Battle& battle, PlayerSlot& slot)
     if (c.power("berserk")) {
         c.energy += 2;
         c.vulnerable += 1;
+        battle.recordStatus(battle.playerIndexOf(slot), -1, StatusType::VULNERABLE, 1);
+    }
+
+    // ---- 静默猎手能力 ----
+    // 致命毒雾：回合开始对所有敌人施加中毒
+    if (const int v = c.power("noxious_fumes")) {
+        battle.applyStatusToAllEnemies(StatusType::POISON, v);
+    }
+    // 无尽刀刃：回合开始将一张小刀加入手牌
+    if (const int v = c.power("infinite_blades")) {
+        battle.addCardToHand(slot, "shiv", v, false);
+    }
+    // 谋生工具：回合开始抽 1 张，再随机弃 1 张
+    if (const int v = c.power("tools_of_the_trade")) {
+        for (int i = 0; i < v; ++i) {
+            battle.drawCards(slot, 1);
+            battle.discardCards(slot, 1, "");
+        }
     }
 }
 
@@ -56,10 +77,13 @@ void PowerHooks::onGainBlock(Battle& battle, PlayerSlot& slot, int /*amount*/)
 }
 
 // ---- 失去生命 ----
-void PowerHooks::onLoseHp(Battle& /*battle*/, PlayerSlot& slot, int /*amount*/)
+void PowerHooks::onLoseHp(Battle& battle, PlayerSlot& slot, int /*amount*/)
 {
     // 破裂：失去生命时获得力量
-    if (const int v = slot.character.power("rupture")) slot.character.strength += v;
+    if (const int v = slot.character.power("rupture")) {
+        slot.character.strength += v;
+        battle.recordStatus(battle.playerIndexOf(slot), -1, StatusType::STRENGTH, v);
+    }
 }
 
 // ---- 有牌被消耗 ----

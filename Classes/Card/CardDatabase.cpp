@@ -1,4 +1,4 @@
-﻿#include "Card/CardDatabase.h"
+#include "Card/CardDatabase.h"
 #include <cocos2d.h>
 #include "json/document.h"
 #include "json/error/en.h"      // GetParseError_En：把解析错误码转成可读文字
@@ -56,6 +56,22 @@ namespace{
             {"EXHUME", EffectType::EXHUME},
             {"COPY_HAND_CARD", EffectType::COPY_HAND_CARD},
             {"THORNS", EffectType::THORNS},
+            {"DISCARD", EffectType::DISCARD},
+            {"DISCARD_DRAW", EffectType::DISCARD_DRAW},
+            {"DRAW_TO_HAND_SIZE", EffectType::DRAW_TO_HAND_SIZE},
+            {"NEXT_TURN", EffectType::NEXT_TURN},
+            {"MULTIPLY_POISON", EffectType::MULTIPLY_POISON},
+            {"CHOKE", EffectType::CHOKE},
+            {"CORPSE_EXPLOSION", EffectType::CORPSE_EXPLOSION},
+            {"ESCAPE_PLAN", EffectType::ESCAPE_PLAN},
+            {"STORM_OF_STEEL", EffectType::STORM_OF_STEEL},
+            {"MALAISE", EffectType::MALAISE},
+            {"BULLET_TIME", EffectType::BULLET_TIME},
+            {"SETUP", EffectType::SETUP},
+            {"NIGHTMARE", EffectType::NIGHTMARE},
+            {"DOPPELGANGER", EffectType::DOPPELGANGER},
+            {"NEXT_TURN_DOUBLE_DAMAGE", EffectType::NEXT_TURN_DOUBLE_DAMAGE},
+            {"ALCHEMIZE", EffectType::ALCHEMIZE},
         };
         auto it = t.find(s); if (it == t.end()) return false; out = it->second; return true;
     }
@@ -141,6 +157,21 @@ namespace{
                     return false;
                 }
                 d.setKeyword(kw);
+            }
+        }
+        d.keywordsUpgraded = d.keywords;
+        d.hasKeywordsUpgraded = false;
+        if (j.HasMember("keywordsUpgraded")) {
+            if (!j["keywordsUpgraded"].IsArray()) { err = "keywordsUpgraded 不是数组"; return false; }
+            d.keywordsUpgraded = 0;
+            d.hasKeywordsUpgraded = true;
+            for (const auto& jk : j["keywordsUpgraded"].GetArray()) {
+                CardKeyword kw;
+                if (!jk.IsString() || !toKeyword(jk.GetString(), kw)) {
+                    err = std::string("未知 keyword：") + (jk.IsString() ? jk.GetString() : "?");
+                    return false;
+                }
+                d.keywordsUpgraded |= static_cast<std::uint32_t>(kw);
             }
         }
         d.pool        = getStr(j, "pool", "");      // 空 = 用文件名当卡池

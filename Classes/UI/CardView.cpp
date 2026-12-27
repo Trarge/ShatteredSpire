@@ -138,7 +138,7 @@ bool CardView::init(const CardInstance& inst,
     }
 
     // 不可打出的牌：整张压一层暗色
-    if (_def.hasKeyword(CardKeyword::UNPLAYABLE))
+    if (_def.hasKeyword(CardKeyword::UNPLAYABLE, _inst.upgraded))
     {
         _unplayableShade = LayerColor::create(Color4B(0, 0, 0, 110), kWidth, kHeight);
         addChild(_unplayableShade, 8);
@@ -182,6 +182,7 @@ void CardView::buildKeywords()
 
     const KeywordTag tags[] = {
         { CardKeyword::EXHAUST,    "消耗",     Color3B(255, 196, 120), Color3B(88, 52, 20) },
+        { CardKeyword::INNATE,     "固有",     Color3B(158, 236, 199), Color3B(25, 72, 58) },
         { CardKeyword::ETHEREAL,   "虚无",     Color3B(170, 210, 255), Color3B(28, 52, 88) },
         { CardKeyword::UNPLAYABLE, "不可打出", Color3B(255, 150, 150), Color3B(80, 20, 20) },
     };
@@ -198,7 +199,7 @@ void CardView::buildKeywords()
 
     for (const auto& tag : tags)
     {
-        if (!_def.hasKeyword(tag.keyword))
+        if (!_def.hasKeyword(tag.keyword, _inst.upgraded))
         {
             continue;
         }
@@ -240,11 +241,10 @@ void CardView::buildKeywords()
 
 void CardView::refreshText()
 {
-    int cost = (_inst.upgraded && _def.costUpgraded >= 0) ? _def.costUpgraded : _def.cost;
-    if (cost >= 0) cost = std::max(0, cost - _inst.constModifier);
+    const int cost = _def.effectiveCost(_inst);
 
     // X 费牌（旋风斩等）：费用位显示 X，不能显示 -1
-    if (_def.hasKeyword(CardKeyword::XCOST) || cost < 0)
+    if (_def.hasKeyword(CardKeyword::XCOST, _inst.upgraded) || cost < 0)
     {
         _cost->setString("X");
     }
@@ -367,6 +367,8 @@ void CardView::rebuildDescription()
         {
             const CardEffect& e = _def.effects[static_cast<std::size_t>(index)];
             int base = (_inst.upgraded && e.valueUpgraded != -1) ? e.valueUpgraded : e.value;
+            if (e.type == EffectType::DAMAGE && e.valueFrom == "CARD_BATTLE_BONUS")
+                base += _inst.battleDamageModifier;
 
             // TRANSFORM 的 value 是"变化量"（失血 -2、降力量 -2），卡面写的是数量，取绝对值
             if (e.type == EffectType::TRANSFORM)

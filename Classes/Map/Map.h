@@ -40,6 +40,7 @@ struct MapConfig
     int totalCols = 5;
     int pathCount = 3;
     int chapter = 1;
+    bool multiplayer = false;
 };
 
 struct MapNode
@@ -54,6 +55,7 @@ struct MapNode
 
 struct MapGraph
 {
+    bool multiplayer = false;
     int chapter = 1;
     std::uint32_t seed = 0;
     int totalRows = 0;
@@ -106,7 +108,7 @@ class DungeonMap
 public:
     void generate(std::uint32_t seed, const MapConfig& config = {});
     // 第一章沿用旧种子，后续章节仅依赖整局种子和章节号。
-    bool generateChapter(std::uint32_t runSeed, int chapter);
+    bool generateChapter(std::uint32_t runSeed, int chapter, bool multiplayer = false);
     void reset();
 
     bool empty() const { return _graph.nodes.empty(); }

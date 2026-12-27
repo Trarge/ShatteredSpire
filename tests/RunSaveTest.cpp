@@ -549,6 +549,10 @@ void testGameManagerSaveRestore()
                 expect(!next.empty(), "Missing route after resume");
                 const auto entered = run.enterMapNode(next.front());
                 expect(entered.accepted, "Invalid node after resume");
+                if (entered.nodeType == MapNodeType::REST) {
+                    expect(run.map.availableNextNodeIds().empty(), "Unresolved camp unlocked the next floor");
+                    expect(run.map.chooseRest(run, 0, entered.nodeId, 0), "Camp choice failed after resume");
+                }
                 if (entered.nextState == GameState::BATTLE)
                     expect(run.completeCurrentMapNode().accepted, "Cannot settle after resume");
             }

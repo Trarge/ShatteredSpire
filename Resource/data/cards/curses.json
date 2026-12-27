@@ -2,7 +2,7 @@
     {
         "uid": "ic_ascenders_bane",
         "name": "登顶之伤",
-        "description": "无法打出。",
+        "description": "",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -26,7 +26,7 @@
     {
         "uid": "ic_clumsy",
         "name": "笨拙",
-        "description": "无法打出。回合结束时若在手牌，则被消耗。",
+        "description": "",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -50,7 +50,7 @@
     {
         "uid": "ic_curse_of_the_bell",
         "name": "铃铛诅咒",
-        "description": "无法打出。",
+        "description": "",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -74,7 +74,7 @@
     {
         "uid": "ic_decay",
         "name": "腐朽",
-        "description": "无法打出。回合结束时若在手牌，失去 2 点生命。",
+        "description": "回合结束时若在手牌，失去 2 点生命。",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -98,7 +98,7 @@
     {
         "uid": "ic_doubt",
         "name": "疑虑",
-        "description": "无法打出。回合结束时若在手牌，失去 1 点力量。",
+        "description": "回合结束时若在手牌，失去 1 点力量。",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -122,7 +122,7 @@
     {
         "uid": "ic_injury",
         "name": "伤痛",
-        "description": "无法打出。",
+        "description": "",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -145,7 +145,7 @@
     {
         "uid": "ic_normality",
         "name": "常态",
-        "description": "无法打出。回合内最多只能打出 3 张牌。",
+        "description": "回合内最多只能打出 3 张牌。",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -168,7 +168,7 @@
     {
         "uid": "ic_pain",
         "name": "痛苦",
-        "description": "无法打出。若在手牌，每打出一张攻击牌失去 1 点生命。",
+        "description": "若在手牌，每打出一张攻击牌失去 1 点生命。",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -191,7 +191,7 @@
     {
         "uid": "ic_parasite",
         "name": "寄生虫",
-        "description": "无法打出。",
+        "description": "",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -215,7 +215,7 @@
     {
         "uid": "ic_regret",
         "name": "后悔",
-        "description": "无法打出。回合结束时若在手牌，失去等同于手牌数的生命。",
+        "description": "回合结束时若在手牌，失去等同于手牌数的生命。",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -240,7 +240,7 @@
     {
         "uid": "ic_shame",
         "name": "羞耻",
-        "description": "无法打出。回合结束时若在手牌，失去 1 点敏捷。",
+        "description": "回合结束时若在手牌，失去 1 点敏捷。",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",
@@ -264,7 +264,7 @@
     {
         "uid": "ic_writhe",
         "name": "扭曲",
-        "description": "无法打出。固有：开局必定在手牌。",
+        "description": "",
         "type": "CURSE",
         "rarity": "COMMON",
         "pool": "curse",

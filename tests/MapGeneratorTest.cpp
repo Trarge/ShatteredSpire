@@ -131,12 +131,26 @@ void testEncounterFallback()
     for (const auto& id : spec.enemyIds) expect(fallback.count(id) == 1, "Use fallback enemies before database load");
 }
 
+MapGraph multiplayerOpening(std::uint32_t seed)
+{
+    MapConfig config;
+    config.multiplayer = true;
+    return MapGenerator::generate(seed, config);
+}
+
 void testOpeningEntryPoints()
 {
+    // Fixed reference shared by MSVC, libstdc++ and libc++.
+    const auto reference = multiplayerOpening(1);
+    expect(reference.nodes.size() == 15 && reference.bossNodeId == 14 &&
+           reference.nodes[0].col == 1 && reference.nodes[0].encounterSeed == 2908689929u &&
+           reference.nodes[3].nextIds == std::vector<int>({5, 6}) &&
+           reference.nodes[10].type == MapNodeType::ELITE &&
+           reference.nodes[14].encounterSeed == 3257886774u, "Multiplayer map sequence changed");
     auto& game = GameManager::getInstance();
     game.startNewRunMulti(731, {"ironclad", "silent"});
     auto& run = game.getRunState();
-    const auto opening = MapGenerator::generate(731);
+    const auto opening = multiplayerOpening(731);
     expect(sameGraph(run.map.graph(), opening) && run.map.currentNode() == nullptr,
            "Multiplayer setup should create a fresh map");
     Rng expected(731);
@@ -146,10 +160,10 @@ void testOpeningEntryPoints()
     battle.addPlayersFromRun();
     battle.addEnemy(EnemyDatabase::instance().spawn("cultist"));
     battle.start();
-    expect(sameGraph(run.map.graph(), opening) && sameGraph(MapGenerator::generate(731), opening),
+    expect(sameGraph(run.map.graph(), opening) && sameGraph(multiplayerOpening(731), opening),
            "Deck shuffling must not affect the map");
     expect(game.startRunWithCharacterIds(234, {"ironclad", "silent"}) &&
-           sameGraph(run.map.graph(), MapGenerator::generate(234)), "Character selection should also generate the map");
+           sameGraph(run.map.graph(), multiplayerOpening(234)), "Character selection should also generate the map");
     game.returnToMenu();
     expect(run.map.empty() && run.map.availableNextNodeIds().empty(), "Ending the run should clear its map");
 }
@@ -281,7 +295,7 @@ void testFullRun()
            "The full route must settle through treasure, elite and rest to the boss");
 
     DungeonMap restored;
-    restored.generate(run.seed);
+    restored.generateChapter(run.seed, 1, true);
     expect(restored.restoreProgress(route.front(), false, false, {route.front()}) &&
            restored.availableNextNodeIds().empty(), "An unresolved battle should restore as locked");
     expect(restored.restoreProgress(route.back(), true, true, route), "A legal boss route should restore");
@@ -306,7 +320,7 @@ void testChapterProgression()
     run.resetPlayers({"ironclad", "silent"}, 80, 3000000123u);
     run.local().deck.push_back({"strike", true, 0, 17u});
     run.cardBonus[17u] = 6;
-    expect(sameGraph(run.map.graph(), MapGenerator::generate(run.seed)), "Chapter one changed");
+    expect(sameGraph(run.map.graph(), multiplayerOpening(run.seed)), "Chapter one changed");
     for (int chapter = 1; chapter <= 3; ++chapter) {
         const auto& graph = run.map.graph();
         expect(run.currentChapter() == chapter && graph.totalRows == 7 + chapter &&
@@ -316,6 +330,13 @@ void testChapterProgression()
         for (int id : routeThrough(graph, graph.bossNodeId)) {
             const auto entered = run.enterMapNode(id);
             expect(entered.accepted, "Broken chapter path");
+            if (entered.nodeType == MapNodeType::REST) {
+                for (std::size_t i = 0; i < run.players.size(); ++i) {
+                    if (run.players[i].restPending)
+                        expect(run.map.chooseRest(run, i, id, 0), "Camp choice rejected");
+                }
+                expect(run.map.progress().currentNodeResolved, "Camp did not finish");
+            }
             if (entered.nextState != GameState::BATTLE) continue;
             const auto spec = run.map.buildCurrentEncounter();
             if (entered.nodeType == MapNodeType::BOSS) {
@@ -369,13 +390,13 @@ void testNetworkChapterResume()
         const std::string payload =
             R"({"action":"RESUME_STATE","stage":"MAP","run":{"seed":3000000123,"floor":1,"chapter":)"
             + std::to_string(chapter) +
-            R"(,"players":[{"uid":1,"hp":37}],"map":{"currentNodeId":0,"currentNodeResolved":true,)"
+            R"(,"players":[{"uid":1,"hp":37},{"uid":2,"hp":42}],"map":{"currentNodeId":0,"currentNodeResolved":true,)"
             R"("bossDefeated":false,"visitedNodeIds":[0]}}})";
         return bridge.restoreResumedState(session, member, payload, stage);
     };
 
     DungeonMap expected;
-    expect(expected.generateChapter(3000000123u, 2) && resume(2) && stage == "MAP" &&
+    expect(expected.generateChapter(3000000123u, 2, true) && resume(2) && stage == "MAP" &&
            sameGraph(member.map.graph(), expected.graph()) && member.local().hp == 37 &&
            member.map.availableNextNodeIds() == expected.graph().findNode(0)->nextIds,
            "Reconnection restored the wrong chapter or route");

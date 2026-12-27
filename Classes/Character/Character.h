@@ -1,4 +1,4 @@
-﻿#ifndef SHATTERED_SPIRE_CHARACTER_H
+#ifndef SHATTERED_SPIRE_CHARACTER_H
 #define SHATTERED_SPIRE_CHARACTER_H
 
 #include <algorithm>
@@ -44,6 +44,11 @@ struct Character
     bool noPlayThisTurn   = false;   // 本回合不能再出牌
     bool noAttackThisTurn = false;   // 本回合不能再打出攻击牌
 
+    // 梦魇：下回合开始时加入手牌的复制
+    std::string nightmareCardId;
+    bool nightmareUpgraded = false;
+    int  nightmareCount = 0;
+
     // 持续型能力（POWER 牌）：键是能力名，值是层数
     //   metallicize / combust / demon_form / juggernaut / rupture / evolve /
     //   feel_no_pain / fire_breathing / dark_embrace / brutality / berserk /
@@ -69,9 +74,12 @@ struct Character
     // ---------- 伤害 / 格挡换算 ----------
 
     // 我方打出去的伤害：基础值 + 力量 + 临时力量，虚弱打折
+    int totalStrength() const { return strength + tmpStrength; }
+    int totalDexterity() const { return dexterity + tmpDexterity; }
+
     int outgoingDamage(int base) const
     {
-        int d = std::max(0, base + strength + tmpStrength);
+        int d = std::max(0, base + totalStrength());
         if (weak > 0) d = d * 3 / 4;
         return std::max(0, d);
     }
@@ -81,13 +89,14 @@ struct Character
     {
         int d = std::max(0, raw);
         if (vulnerable > 0) d = d * 3 / 2;
+        if (power("intangible") > 0) d = std::min(d, 1);
         return d;
     }
 
     // 获得格挡：基础值 + 敏捷 + 临时敏捷
     int blockGain(int base) const
     {
-        return std::max(0, base + dexterity + tmpDexterity);
+        return std::max(0, base + totalDexterity());
     }
 
     // 承受一次伤害：先扣格挡再扣血，返回「实际掉的血」
@@ -131,17 +140,25 @@ struct Character
         noPlayThisTurn   = false;
         noAttackThisTurn = false;
         powers.clear();
+        nightmareCardId.clear();
+        nightmareUpgraded = false;
+        nightmareCount = 0;
     }
 
     // 自己回合开始：清掉上回合留下的护甲（壁垒除外），能量回满
     // 注意：护甲必须保留到敌方回合结束，所以不在 endTurn 里清
     void startTurn()
     {
-        if (power("barricade") == 0) block = 0;
+        // 残影：下回合开始时保留格挡；壁垒则永久保留
+        const bool keepBlock = power("barricade") > 0 || power("blur") > 0;
+        if (power("blur") > 0) addPower("blur", -1);
+        if (!keepBlock) block = 0;
         energy = maxEnergy;
 
         // 上回合的"本回合限制"到此失效
         if (power("thorns") > 0) powers.erase("thorns");   // 荆棘只持续到下次自己回合开始
+        powers.erase("discarded_this_turn");
+        powers.erase("attacks_played_this_turn");
         noDrawThisTurn   = false;
         noPlayThisTurn   = false;
         noAttackThisTurn = false;
@@ -163,6 +180,9 @@ struct Character
         if(tmpStrengthTime == 0){
             tmpStrength = 0;
         }
+        // 无形：每次自己回合结束时层数 -1；幽灵形态每回合掉 1 点敏捷
+        if (power("intangible") > 0) addPower("intangible", -1);
+        if (const int wraith = power("wraith_form")) dexterity -= wraith;
     }
 
     void addStatus(StatusType type, int stacks)

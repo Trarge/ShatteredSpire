@@ -1,4 +1,4 @@
-﻿#ifndef BATTLE_H
+#ifndef BATTLE_H
 #define BATTLE_H
 
 #include <vector>
@@ -47,6 +47,12 @@ struct BattleEvent
     int  blocked = 0;        // 本次被护甲吸收的伤害（UI 用来实时扣护甲）
     std::string statusName;  // STATUS_APPLIED 的状态名：STRENGTH/WEAK/VULNERABLE/...
     std::string relicId;
+
+    bool triggersHitFeedback() const
+    {
+        return ((type == Type::PLAYER_HIT || type == Type::ENEMY_HIT) && amount >= 0)
+            || (type == Type::PLAYER_HP_LOSS && amount > 0);
+    }
 };
 
 /**
@@ -154,6 +160,9 @@ public:
     void drawCards(PlayerSlot& slot, int n);             // 给指定玩家抽牌
     bool damageRandomEnemy(int amount);                  // 对随机存活敌人造成伤害
     bool damageAllEnemies(int amount);                   // 对所有存活敌人造成伤害
+    void applyStatusToAllEnemies(StatusType status, int stacks);
+    int discardCards(PlayerSlot& slot, int count, const std::string& filter = "");
+    void addCardToHand(PlayerSlot& slot, const std::string& cardId, int count = 1, bool upgraded = false);
 
     int getEnergy() const;        // 当前玩家剩余能量
     int getPlayerBlock() const;   // 当前玩家格挡
@@ -172,6 +181,10 @@ public:
 
 private:
     friend class RelicSystem;
+    friend class PowerHooks;
+    void recordStatus(int player, int enemy, const std::string& name, int amount);
+    void recordStatus(int player, int enemy, StatusType status, int amount);
+    void recordHpChange(int player, int delta);
 
     PlayerSlot& current();
     const PlayerSlot& current() const;
@@ -186,6 +199,8 @@ private:
     void applyHandCurses(PlayerSlot& slot);              // 回合结束时手上的诅咒结算
     void applyPlayerPoison(PlayerSlot& slot);            // 回合开始：中毒扣血（无视格挡）后层数 -1
     void applyEnemyPoison(Enemy& enemy);                 // 敌人回合开始：中毒扣血后层数 -1
+    void discardCard(PlayerSlot& slot, const CardInstance& card); // 弃一张牌并触发被弃效果
+    void resetTurnCardModifiers(PlayerSlot& slot);       // 清除本回合产生的费用修改
     int  playerIndexOf(const PlayerSlot& slot) const;     // PlayerSlot -> 玩家下标（找不到 -1）
     std::size_t pickTargetEnemy();                       // 随机一个活着的敌人
 
@@ -219,5 +234,6 @@ private:
     Phase phase = Phase::PLAYER;
     int cardsPlayedThisTurn = 0;   // 常态诅咒：每回合出牌计数
     int damageDealtThisCard = 0;   // 收割：本次出牌造成的总掉血
+    int currentCardBattleBonus = 0; // 当前打出的牌在本场战斗中的伤害修正
 };
 #endif

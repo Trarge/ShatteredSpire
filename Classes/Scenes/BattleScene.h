@@ -124,6 +124,7 @@ private:
     void playUnplayableFeedback();   // 无法打出的牌：泛红抖动 + 飘字
     void cancelSelection();
     void showTip(const std::string& text);
+    void playFeedback(const BattleEvent& event);
     void showFloatingText(const std::string& text, const cocos2d::Vec2& pos,
                           const cocos2d::Color3B& color);   // 向上飘并淡出的文字
     void showTooltip(const std::string& title, const std::string& body,

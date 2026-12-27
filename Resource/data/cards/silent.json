@@ -1,31 +1,66 @@
 [
     {
+        "uid": "neutralize",
+        "name": "中和",
+        "description": "造成 {0} 点伤害，施加 {1} 层虚弱。",
+        "type": "ATTACK",
+        "rarity": "BASIC",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 3,
+                "valueUpgraded": 4
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 1,
+                "valueUpgraded": 2,
+                "status": "WEAK"
+            }
+        ]
+    },
+    {
+        "uid": "survivor",
+        "name": "幸存者",
+        "description": "获得 {0} 点格挡，随机弃 1 张牌。",
+        "type": "SKILL",
+        "rarity": "BASIC",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 8,
+                "valueUpgraded": 11
+            },
+            {
+                "type": "DISCARD",
+                "value": 1
+            }
+        ]
+    },
+    {
         "uid": "adrenaline",
         "name": "肾上腺素",
-        "description": "抽 {0} 张牌，获得 {1} 点能量。消耗。",
+        "description": "获得 {0} 点能量，抽 2 张牌。",
         "type": "SKILL",
-        "rarity": "UNCOMMON",
+        "rarity": "RARE",
         "target": "SELF",
         "cost": 0,
-        "costUpgraded": -1,
-        "canUpgrade": true,
         "keywords": [
             "EXHAUST"
         ],
         "effects": [
             {
-                "type": "DRAW",
-                "value": 1,
-                "valueUpgraded": 2,
-                "times": 1,
-                "target": "NONE"
-            },
-            {
                 "type": "GAIN_ENERGY",
                 "value": 1,
-                "valueUpgraded": 2,
-                "times": 1,
-                "target": "NONE"
+                "valueUpgraded": 2
+            },
+            {
+                "type": "DRAW",
+                "value": 2
             }
         ]
     },
@@ -37,22 +72,1367 @@
         "rarity": "UNCOMMON",
         "target": "SINGLE_ENEMY",
         "cost": 1,
-        "costUpgraded": -1,
-        "canUpgrade": true,
         "effects": [
             {
                 "type": "DAMAGE",
                 "value": 4,
-                "valueUpgraded": 6,
-                "times": 1
+                "valueUpgraded": 6
             },
             {
                 "type": "APPLY_STATUS",
                 "value": 3,
                 "valueUpgraded": 4,
-                "times": 1,
+                "status": "POISON"
+            }
+        ]
+    },
+    {
+        "uid": "acrobatics",
+        "name": "杂技",
+        "description": "抽 {0} 张牌，随机弃 1 张牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 3,
+                "valueUpgraded": 4
+            },
+            {
+                "type": "DISCARD",
+                "value": 1
+            }
+        ]
+    },
+    {
+        "uid": "backflip",
+        "name": "后空翻",
+        "description": "获得 {0} 点格挡，抽 {1} 张牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 5,
+                "valueUpgraded": 8
+            },
+            {
+                "type": "DRAW",
+                "value": 2
+            }
+        ]
+    },
+    {
+        "uid": "bane",
+        "name": "灾祸",
+        "description": "造成 {0} 点伤害。若目标中毒，再造成 {1} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 7,
+                "valueUpgraded": 10
+            },
+            {
+                "type": "DAMAGE",
+                "value": 7,
+                "valueUpgraded": 10,
+                "condition": "TARGET_POISONED"
+            }
+        ]
+    },
+    {
+        "uid": "blade_dance",
+        "name": "刀刃之舞",
+        "description": "将 {0} 张「小刀」加入手牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "ADD_CARD",
+                "value": 3,
+                "valueUpgraded": 4,
+                "attribute": "shiv",
+                "pile": "HAND"
+            }
+        ]
+    },
+    {
+        "uid": "cloak_and_dagger",
+        "name": "斗篷与匕首",
+        "description": "获得 {0} 点格挡，将 {1} 张「小刀」加入手牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 6
+            },
+            {
+                "type": "ADD_CARD",
+                "value": 1,
+                "valueUpgraded": 2,
+                "attribute": "shiv",
+                "pile": "HAND"
+            }
+        ]
+    },
+    {
+        "uid": "dagger_spray",
+        "name": "匕首飞溅",
+        "description": "对所有敌人造成 {0} 点伤害 2 次。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "ALL_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 6,
+                "times": 2,
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "dagger_throw",
+        "name": "投掷匕首",
+        "description": "造成 {0} 点伤害，抽 1 张牌，随机弃 1 张牌。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 9,
+                "valueUpgraded": 12
+            },
+            {
+                "type": "DRAW",
+                "value": 1
+            },
+            {
+                "type": "DISCARD",
+                "value": 1
+            }
+        ]
+    },
+    {
+        "uid": "deadly_poison",
+        "name": "致命毒药",
+        "description": "施加 {0} 层中毒。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 5,
+                "valueUpgraded": 7,
+                "status": "POISON"
+            }
+        ]
+    },
+    {
+        "uid": "deflect",
+        "name": "偏折",
+        "description": "获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 4,
+                "valueUpgraded": 7
+            }
+        ]
+    },
+    {
+        "uid": "dodge_and_roll",
+        "name": "闪避翻滚",
+        "description": "获得 {0} 点格挡。下回合再获得 {1} 点格挡。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 4,
+                "valueUpgraded": 6
+            },
+            {
+                "type": "NEXT_TURN",
+                "value": 4,
+                "valueUpgraded": 6,
+                "attribute": "BLOCK"
+            }
+        ]
+    },
+    {
+        "uid": "flying_knee",
+        "name": "飞膝",
+        "description": "造成 {0} 点伤害。下回合获得 {1} 点能量。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 8,
+                "valueUpgraded": 11
+            },
+            {
+                "type": "NEXT_TURN",
+                "value": 1,
+                "attribute": "ENERGY"
+            }
+        ]
+    },
+    {
+        "uid": "outmaneuver",
+        "name": "抢占先机",
+        "description": "下回合获得 {0} 点能量。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "NEXT_TURN",
+                "value": 2,
+                "valueUpgraded": 3,
+                "attribute": "ENERGY"
+            }
+        ]
+    },
+    {
+        "uid": "piercing_wail",
+        "name": "刺耳尖啸",
+        "description": "所有敌人本回合失去 6 点力量。升级后失去 8 点。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "ALL_ENEMY",
+        "cost": 1,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": -6,
+                "valueUpgraded": -8,
+                "status": "STRENGTH",
+                "duration": 1,
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "poisoned_stab",
+        "name": "淬毒之刃",
+        "description": "造成 {0} 点伤害，施加 {1} 层中毒。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 6,
+                "valueUpgraded": 8
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 3,
+                "valueUpgraded": 4,
+                "status": "POISON"
+            }
+        ]
+    },
+    {
+        "uid": "prepared",
+        "name": "早有准备",
+        "description": "抽 {0} 张牌，随机弃 {1} 张牌。",
+        "type": "SKILL",
+        "rarity": "COMMON",
+        "target": "SELF",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 1,
+                "valueUpgraded": 2
+            },
+            {
+                "type": "DISCARD",
+                "value": 1,
+                "valueUpgraded": 2
+            }
+        ]
+    },
+    {
+        "uid": "quick_slash",
+        "name": "快斩",
+        "description": "造成 {0} 点伤害，抽 1 张牌。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 8,
+                "valueUpgraded": 12
+            },
+            {
+                "type": "DRAW",
+                "value": 1
+            }
+        ]
+    },
+    {
+        "uid": "slice",
+        "name": "切割",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 6,
+                "valueUpgraded": 9
+            }
+        ]
+    },
+    {
+        "uid": "sneaky_strike",
+        "name": "偷袭",
+        "description": "造成 {0} 点伤害。若本回合弃过牌，获得 {1} 点能量。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 12,
+                "valueUpgraded": 16
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 2,
+                "condition": "DISCARDED_THIS_TURN"
+            }
+        ]
+    },
+    {
+        "uid": "sucker_punch",
+        "name": "阴招",
+        "description": "造成 {0} 点伤害，施加 {1} 层虚弱。",
+        "type": "ATTACK",
+        "rarity": "COMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 7,
+                "valueUpgraded": 9
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 1,
+                "valueUpgraded": 2,
+                "status": "WEAK"
+            }
+        ]
+    },
+    {
+        "uid": "accuracy",
+        "name": "精准",
+        "description": "小刀额外造成 {0} 点伤害。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 4,
+                "valueUpgraded": 6,
+                "attribute": "accuracy"
+            }
+        ]
+    },
+    {
+        "uid": "all_out_attack",
+        "name": "全力攻击",
+        "description": "对所有敌人造成 {0} 点伤害，随机弃 1 张牌。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "ALL_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 10,
+                "valueUpgraded": 14,
+                "target": "ALL_ENEMY"
+            },
+            {
+                "type": "DISCARD",
+                "value": 1
+            }
+        ]
+    },
+    {
+        "uid": "backstab",
+        "name": "背刺",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "keywords": [
+            "INNATE",
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 11,
+                "valueUpgraded": 15
+            }
+        ]
+    },
+    {
+        "uid": "blur",
+        "name": "残影",
+        "description": "获得 {0} 点格挡。下回合开始时格挡不会清除。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 5,
+                "valueUpgraded": 8
+            },
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "attribute": "blur"
+            }
+        ]
+    },
+    {
+        "uid": "bouncing_flask",
+        "name": "弹跳药瓶",
+        "description": "随机施加 3 层中毒 3 次。升级后 4 次。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "NONE",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 3,
+                "times": 3,
                 "status": "POISON",
-                "duration": 0
+                "timesUpgraded": 4,
+                "target": "RANDOM_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "calculated_gamble",
+        "name": "精算赌博",
+        "description": "弃掉所有手牌，然后抽等量的牌。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "keywordsUpgraded": [],
+        "effects": [
+            {
+                "type": "DISCARD_DRAW",
+                "value": 0
+            }
+        ]
+    },
+    {
+        "uid": "caltrops",
+        "name": "铁蒺藜",
+        "description": "每当你受到攻击，对攻击者造成 {0} 点伤害。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 3,
+                "valueUpgraded": 5,
+                "attribute": "caltrops"
+            }
+        ]
+    },
+    {
+        "uid": "catalyst",
+        "name": "催化剂",
+        "description": "使一名敌人的中毒层数变为 {0} 倍。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "MULTIPLY_POISON",
+                "value": 2,
+                "valueUpgraded": 3
+            }
+        ]
+    },
+    {
+        "uid": "choke",
+        "name": "勒脖",
+        "description": "造成 {0} 点伤害。本回合每再打出一张牌，该敌人失去 {1} 点生命。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 12
+            },
+            {
+                "type": "CHOKE",
+                "value": 3,
+                "valueUpgraded": 5
+            }
+        ]
+    },
+    {
+        "uid": "concentrate",
+        "name": "集中精神",
+        "description": "随机弃 {0} 张牌，获得 {1} 点能量。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "DISCARD",
+                "value": 3,
+                "valueUpgraded": 2
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 2
+            }
+        ]
+    },
+    {
+        "uid": "crippling_cloud",
+        "name": "致残毒云",
+        "description": "对所有敌人施加 {0} 层中毒和 {1} 层虚弱。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "ALL_ENEMY",
+        "cost": 2,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 4,
+                "valueUpgraded": 7,
+                "status": "POISON",
+                "target": "ALL_ENEMY"
+            },
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 3,
+                "status": "WEAK",
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "dash",
+        "name": "冲刺",
+        "description": "获得 {0} 点格挡，对所有敌人造成 {1} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "ALL_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "BLOCK",
+                "value": 10,
+                "valueUpgraded": 13
+            },
+            {
+                "type": "DAMAGE",
+                "value": 10,
+                "valueUpgraded": 13,
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "distraction",
+        "name": "声东击西",
+        "description": "随机将一张技能牌加入手牌，其本回合费用为 0。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "ADD_CARD",
+                "value": 1,
+                "attribute": "$RANDOM_SKILL",
+                "pile": "HAND"
+            }
+        ]
+    },
+    {
+        "uid": "endless_agony",
+        "name": "无尽苦痛",
+        "description": "造成 {0} 点伤害。抽到这张牌时，将一张复制加入手牌。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 6
+            }
+        ]
+    },
+    {
+        "uid": "escape_plan",
+        "name": "逃跑计划",
+        "description": "抽 1 张牌。若抽到技能牌，获得 {0} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "ESCAPE_PLAN",
+                "value": 3,
+                "valueUpgraded": 5
+            }
+        ]
+    },
+    {
+        "uid": "eviscerate",
+        "name": "内脏切除",
+        "description": "本回合每弃过 1 张牌，费用减少 1。造成 {0} 点伤害 3 次。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 3,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 7,
+                "valueUpgraded": 9,
+                "times": 3
+            }
+        ]
+    },
+    {
+        "uid": "expertise",
+        "name": "熟能生巧",
+        "description": "抽牌直到手牌达到 {0} 张。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DRAW_TO_HAND_SIZE",
+                "value": 6,
+                "valueUpgraded": 7
+            }
+        ]
+    },
+    {
+        "uid": "finisher",
+        "name": "终结技",
+        "description": "本回合每打出过 1 张攻击牌，造成一次 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 6,
+                "valueUpgraded": 8,
+                "valueFrom": "ATTACKS_THIS_TURN"
+            }
+        ]
+    },
+    {
+        "uid": "flechettes",
+        "name": "飞镖",
+        "description": "手牌中每有 1 张技能牌，造成一次 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 6,
+                "valueFrom": "SKILLS_IN_HAND"
+            }
+        ]
+    },
+    {
+        "uid": "footwork",
+        "name": "步法",
+        "description": "获得 {0} 点敏捷。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 3,
+                "status": "DEXTERITY",
+                "target": "SELF"
+            }
+        ]
+    },
+    {
+        "uid": "heel_hook",
+        "name": "足跟勾",
+        "description": "造成 {0} 点伤害。若目标虚弱，获得 1 点能量并抽 1 张牌。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 5,
+                "valueUpgraded": 8
+            },
+            {
+                "type": "GAIN_ENERGY",
+                "value": 1,
+                "condition": "TARGET_WEAK"
+            },
+            {
+                "type": "DRAW",
+                "value": 1,
+                "condition": "TARGET_WEAK"
+            }
+        ]
+    },
+    {
+        "uid": "infinite_blades",
+        "name": "无尽刀刃",
+        "description": "每回合开始时，将一张「小刀」加入手牌。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "keywordsUpgraded": [
+            "INNATE"
+        ],
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "attribute": "infinite_blades"
+            }
+        ]
+    },
+    {
+        "uid": "leg_sweep",
+        "name": "扫堂腿",
+        "description": "施加 {0} 层虚弱，获得 {1} 点格挡。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 2,
+                "valueUpgraded": 3,
+                "status": "WEAK"
+            },
+            {
+                "type": "BLOCK",
+                "value": 11,
+                "valueUpgraded": 14
+            }
+        ]
+    },
+    {
+        "uid": "masterful_stab",
+        "name": "精巧刺击",
+        "description": "本场每失去过一次生命，费用增加 1。造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 12,
+                "valueUpgraded": 16
+            }
+        ]
+    },
+    {
+        "uid": "noxious_fumes",
+        "name": "致命毒雾",
+        "description": "每回合开始时，对所有敌人施加 {0} 层中毒。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 2,
+                "valueUpgraded": 3,
+                "attribute": "noxious_fumes"
+            }
+        ]
+    },
+    {
+        "uid": "predator",
+        "name": "猎杀者",
+        "description": "造成 {0} 点伤害。下回合多抽 2 张牌。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 15,
+                "valueUpgraded": 20
+            },
+            {
+                "type": "NEXT_TURN",
+                "value": 2,
+                "attribute": "DRAW"
+            }
+        ]
+    },
+    {
+        "uid": "reflex",
+        "name": "反射",
+        "description": "若被弃，抽 {0} 张牌。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "DRAW",
+                "value": 2,
+                "valueUpgraded": 3
+            }
+        ]
+    },
+    {
+        "uid": "riddle_with_holes",
+        "name": "千穿百刺",
+        "description": "造成 {0} 点伤害 5 次。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 3,
+                "valueUpgraded": 4,
+                "times": 5
+            }
+        ]
+    },
+    {
+        "uid": "setup",
+        "name": "布局",
+        "description": "随机将一张手牌放到抽牌堆顶，其直到打出前费用为 0。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "effects": [
+            {
+                "type": "SETUP",
+                "value": 0
+            }
+        ]
+    },
+    {
+        "uid": "skewer",
+        "name": "串刺",
+        "description": "消耗全部能量，造成 {0} 点伤害 X 次。",
+        "type": "ATTACK",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": -1,
+        "keywords": [
+            "XCOST"
+        ],
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 7,
+                "valueUpgraded": 10,
+                "timesFromX": true
+            }
+        ]
+    },
+    {
+        "uid": "tactician",
+        "name": "战术家",
+        "description": "若被弃，获得 {0} 点能量。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 0,
+        "keywords": [
+            "UNPLAYABLE"
+        ],
+        "effects": [
+            {
+                "type": "GAIN_ENERGY",
+                "value": 1,
+                "valueUpgraded": 2
+            }
+        ]
+    },
+    {
+        "uid": "terror",
+        "name": "恐惧",
+        "description": "施加 99 层易伤。",
+        "type": "SKILL",
+        "rarity": "UNCOMMON",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "costUpgraded": 0,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 99,
+                "status": "VULNERABLE"
+            }
+        ]
+    },
+    {
+        "uid": "well_laid_plans",
+        "name": "深谋远虑",
+        "description": "回合结束时，随机保留最多 {0} 张手牌。",
+        "type": "POWER",
+        "rarity": "UNCOMMON",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 2,
+                "attribute": "well_laid_plans"
+            }
+        ]
+    },
+    {
+        "uid": "a_thousand_cuts",
+        "name": "千刀万剐",
+        "description": "每当你打出一张牌，对所有敌人造成 {0} 点伤害。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 2,
+                "attribute": "a_thousand_cuts"
+            }
+        ]
+    },
+    {
+        "uid": "after_image",
+        "name": "余像",
+        "description": "每打出一张牌，获得 1 点格挡。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "keywordsUpgraded": [
+            "INNATE"
+        ],
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "attribute": "after_image"
+            }
+        ]
+    },
+    {
+        "uid": "alchemize",
+        "name": "炼金术",
+        "description": "炼制一瓶随机药剂：回复 5 点生命、获得 2 点能量或抽 2 张牌。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "ALCHEMIZE",
+                "value": 0
+            }
+        ]
+    },
+    {
+        "uid": "bullet_time",
+        "name": "子弹时间",
+        "description": "本回合不能抽牌，手牌中所有牌的费用变为 0。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 3,
+        "costUpgraded": 2,
+        "effects": [
+            {
+                "type": "BULLET_TIME",
+                "value": 0
+            }
+        ]
+    },
+    {
+        "uid": "burst",
+        "name": "爆发",
+        "description": "本回合接下来打出的 {0} 张技能牌会额外打出一次。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "valueUpgraded": 2,
+                "attribute": "burst"
+            }
+        ]
+    },
+    {
+        "uid": "corpse_explosion",
+        "name": "尸爆术",
+        "description": "施加 {0} 层中毒。该敌人死亡时，对所有其他敌人造成等于其最大生命的伤害。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": 2,
+        "effects": [
+            {
+                "type": "APPLY_STATUS",
+                "value": 6,
+                "valueUpgraded": 9,
+                "status": "POISON"
+            },
+            {
+                "type": "CORPSE_EXPLOSION",
+                "value": 0
+            }
+        ]
+    },
+    {
+        "uid": "die_die_die",
+        "name": "死吧死吧死吧",
+        "description": "对所有敌人造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "ALL_ENEMY",
+        "cost": 1,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 13,
+                "valueUpgraded": 17,
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "doppelganger",
+        "name": "替身",
+        "description": "下回合额外抽 X 张牌并获得 X 点能量（升级后额外 +1）。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": -1,
+        "keywords": [
+            "XCOST"
+        ],
+        "effects": [
+            {
+                "type": "DOPPELGANGER",
+                "value": 0,
+                "valueUpgraded": 1
+            }
+        ]
+    },
+    {
+        "uid": "envenom",
+        "name": "淬毒",
+        "description": "每当你打出攻击牌造成未被格挡的伤害时，施加 1 层中毒。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 2,
+        "costUpgraded": 1,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "attribute": "envenom"
+            }
+        ]
+    },
+    {
+        "uid": "glass_knife",
+        "name": "玻璃刀刃",
+        "description": "造成 {0} 点伤害 2 次。本场战斗中此牌每次打出后伤害 -2。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 8,
+                "valueUpgraded": 12,
+                "times": 2,
+                "valueFrom": "CARD_BATTLE_BONUS"
+            },
+            {
+                "type": "GROW",
+                "value": -2,
+                "attribute": "BATTLE"
+            }
+        ]
+    },
+    {
+        "uid": "grand_finale",
+        "name": "华丽收场",
+        "description": "只有抽牌堆为空时才能打出。对所有敌人造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "ALL_ENEMY",
+        "cost": 0,
+        "condition": "DRAW_PILE_EMPTY",
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 50,
+                "valueUpgraded": 60,
+                "target": "ALL_ENEMY"
+            }
+        ]
+    },
+    {
+        "uid": "malaise",
+        "name": "萎靡",
+        "description": "使一名敌人失去 X 点力量并施加 X 层虚弱。升级后 X 增加 1。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": -1,
+        "keywords": [
+            "XCOST",
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "MALAISE",
+                "value": 0,
+                "valueUpgraded": 1
+            }
+        ]
+    },
+    {
+        "uid": "nightmare",
+        "name": "梦魇",
+        "description": "随机选择一张手牌，下回合将 3 张复制加入手牌。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 3,
+        "costUpgraded": 2,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "NIGHTMARE",
+                "value": 3
+            }
+        ]
+    },
+    {
+        "uid": "phantasmal_killer",
+        "name": "幻影杀手",
+        "description": "下回合你的攻击造成双倍伤害。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "effects": [
+            {
+                "type": "NEXT_TURN_DOUBLE_DAMAGE",
+                "value": 1
+            }
+        ]
+    },
+    {
+        "uid": "storm_of_steel",
+        "name": "钢铁风暴",
+        "description": "弃掉所有手牌，每弃 1 张，将一张「小刀」加入手牌。升级后小刀为小刀+。",
+        "type": "SKILL",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "STORM_OF_STEEL",
+                "value": 0
+            }
+        ]
+    },
+    {
+        "uid": "tools_of_the_trade",
+        "name": "谋生工具",
+        "description": "每回合开始时，抽 1 张牌并随机弃 1 张牌。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 1,
+        "costUpgraded": 0,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "attribute": "tools_of_the_trade"
+            }
+        ]
+    },
+    {
+        "uid": "unload",
+        "name": "火力倾泻",
+        "description": "造成 {0} 点伤害，弃掉所有非攻击牌。",
+        "type": "ATTACK",
+        "rarity": "RARE",
+        "target": "SINGLE_ENEMY",
+        "cost": 1,
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 14,
+                "valueUpgraded": 18
+            },
+            {
+                "type": "DISCARD",
+                "value": 0,
+                "attribute": "NON_ATTACK"
+            }
+        ]
+    },
+    {
+        "uid": "wraith_form",
+        "name": "幽灵形态",
+        "description": "获得 {0} 层无形（受到的伤害降为 1）。每回合结束时失去 1 点敏捷。",
+        "type": "POWER",
+        "rarity": "RARE",
+        "target": "SELF",
+        "cost": 3,
+        "effects": [
+            {
+                "type": "GRANT_POWER",
+                "value": 2,
+                "valueUpgraded": 3,
+                "attribute": "intangible"
+            },
+            {
+                "type": "GRANT_POWER",
+                "value": 1,
+                "attribute": "wraith_form"
             }
         ]
     }

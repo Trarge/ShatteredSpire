@@ -1,4 +1,4 @@
-﻿#ifndef ENEMY_DEF_H
+#ifndef ENEMY_DEF_H
 #define ENEMY_DEF_H
 
 #include <string>
@@ -16,7 +16,8 @@ enum class EnemyRole {
 enum class EnemyActionType {
     ATTACK,   // 对随机（以后改成按仇恨）玩家造成 value × times 伤害
     BLOCK,    // 自己获得 value 点格挡
-    BUFF      // 自己获得 status 状态 value 层
+    BUFF,     // 自己获得 status 状态 value 层
+    ADD_CARD  // 向玩家牌堆加入 cardId 指定的负面牌（times 张，pile = DRAW/DISCARD/HAND）
 };
 
 enum class EnemyAttackType{
@@ -34,6 +35,9 @@ struct EnemyAction {
     int target = 0;                             // attackType == PARTICULAR 时的玩家下标
 
     StatusType status = StatusType::STRENGTH;   // BUFF 用哪个状态
+
+    std::string cardId;                         // ADD_CARD：要加入的卡牌 id
+    std::string pile = "DISCARD";               // ADD_CARD：DRAW 随机插入抽牌堆 / DISCARD 弃牌堆
 };
 
 /**

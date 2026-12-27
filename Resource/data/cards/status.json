@@ -2,7 +2,7 @@
     {
         "uid": "ic_wound",
         "name": "伤口",
-        "description": "（状态牌，无法打出）",
+        "description": "",
         "type": "STATUS",
         "rarity": "BASIC",
         "target": "NONE",
@@ -24,7 +24,7 @@
     {
         "uid": "ic_dazed",
         "name": "眩晕",
-        "description": "（状态牌，无法打出）",
+        "description": "",
         "type": "STATUS",
         "rarity": "BASIC",
         "target": "NONE",
@@ -32,7 +32,8 @@
         "costUpgraded": -1,
         "canUpgrade": true,
         "keywords": [
-            "UNPLAYABLE"
+            "UNPLAYABLE",
+            "ETHEREAL"
         ],
         "effects": [
             {
@@ -46,7 +47,7 @@
     {
         "uid": "ic_burn",
         "name": "燃烧",
-        "description": "（状态牌，无法打出）",
+        "description": "回合结束时若在手牌，失去 2 点生命（升级后 4 点）。",
         "type": "STATUS",
         "rarity": "BASIC",
         "target": "NONE",
@@ -58,9 +59,33 @@
         ],
         "effects": [
             {
-                "type": "BLOCK",
-                "value": 0,
-                "valueUpgraded": -1,
+                "type": "TRANSFORM",
+                "attribute": "HP",
+                "value": -2,
+                "valueUpgraded": -4,
+                "times": 1,
+                "target": "SELF"
+            }
+        ]
+    },
+    {
+        "uid": "shiv",
+        "name": "小刀",
+        "description": "造成 {0} 点伤害。",
+        "type": "ATTACK",
+        "rarity": "BASIC",
+        "target": "SINGLE_ENEMY",
+        "cost": 0,
+        "costUpgraded": -1,
+        "canUpgrade": true,
+        "keywords": [
+            "EXHAUST"
+        ],
+        "effects": [
+            {
+                "type": "DAMAGE",
+                "value": 4,
+                "valueUpgraded": 6,
                 "times": 1
             }
         ]

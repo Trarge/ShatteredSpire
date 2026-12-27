@@ -84,7 +84,7 @@ struct RunState
         }
         floor = 1;
         seed  = newseed;
-        map.generateChapter(seed, 1);
+        map.generateChapter(seed, 1, players.size() > 1);
     }
 
     // 多人开局：每人一个角色 id

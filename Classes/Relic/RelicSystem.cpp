@@ -230,10 +230,11 @@ void RelicSystem::applyToPlayer(Battle& battle, const RelicEffect& effect, std::
         }
         break;
     case RelicEffectType::HEAL:
-        character.heal(effect.value);
+        battle.recordHpChange(static_cast<int>(playerIndex), character.heal(effect.value));
         break;
     case RelicEffectType::APPLY_STATUS:
         character.addStatus(effect.status, effect.value);
+        battle.recordStatus(static_cast<int>(playerIndex), -1, effect.status, effect.value);
         break;
     case RelicEffectType::GAIN_GOLD:
         if (playerIndex < battle.run.players.size()) {
@@ -260,5 +261,6 @@ void RelicSystem::applyToEnemy(Battle& battle, const RelicEffect& effect,
         battle.damageEnemyFixed(enemy, effect.value, ownerIndex);
     } else if (effect.type == RelicEffectType::APPLY_STATUS) {
         enemy.addStatus(effect.status, effect.value);
+        battle.recordStatus(-1, static_cast<int>(enemyIndex), effect.status, effect.value);
     }
 }

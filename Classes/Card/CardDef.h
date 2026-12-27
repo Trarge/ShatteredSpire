@@ -5,6 +5,8 @@
 #ifndef CARDDEF
 #define CARDDEF
 
+#include <algorithm>
+#include "Card/CardInstance.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -31,14 +33,32 @@ enum class TargetType  { NONE, SELF, SINGLE_ENEMY, ALL_ENEMY, RANDOM_ENEMY };
 //   EXHAUST_HAND 消耗手牌（attribute 筛选，value 张数，valueFrom 可按张数结算）
 //   ADD_CARD     生成卡牌（attribute 卡牌 id 或 "$SELF"，pile 去的牌堆，times 张数）
 //   DOUBLE       翻倍属性（attribute = BLOCK / STRENGTH / DEXTERITY）
-//   GROW         永久成长（value = 每次打出后本牌永久 +value，按卡牌实例记在 RunState）
+//   GROW         打出后成长（attribute=BATTLE 仅本场，其余跨战斗）
 //   LOCK         本回合限制（attribute = NO_DRAW / NO_PLAY / NO_ATTACK，回合开始自动解除）
+//
+// 静默猎手（Silent）新增机制：
+//   DISCARD       随机弃牌，attribute = ALL/NON_ATTACK，value = 张数（0 = 全部）
+//   DISCARD_DRAW  弃掉全部手牌，再抽等量的牌
+//   DRAW_TO_HAND_SIZE 抽牌直到手牌数达到 value
+//   NEXT_TURN     下回合生效，attribute = BLOCK/ENERGY/DRAW，value = 数值
+//   MULTIPLY_POISON 目标中毒层数乘以 value（Catalyst）
+//   CHOKE         目标敌人本回合在你再打出牌时失去 value 点生命
+//   CORPSE_EXPLOSION 目标死亡时，对其他敌人造成等于其最大生命的伤害
+//   ESCAPE_PLAN   抽 1 张；若抽到技能牌则获得 value 点格挡
+//   STORM_OF_STEEL 弃掉手牌，每弃 1 张加入 1 张小刀（升级后为小刀+）
+//   MALAISE       目标敌人失去 X(+1) 力量并获得 X(+1) 虚弱
+//   BULLET_TIME   本回合不能抽牌，手牌费用降为 0
+//   SETUP         随机将 1 张手牌放回抽牌堆顶，其直到打出前费用为 0
+//   NIGHTMARE     随机选择手牌 1 张，下回合加入 value 张复制
+//   DOPPELGANGER  下回合额外抽 X+(value) 张牌并获得 X+(value) 能量
+//   NEXT_TURN_DOUBLE_DAMAGE 下回合攻击伤害翻倍
+//   ALCHEMIZE     随机药剂：回复 5 生命 / 获得 2 能量 / 抽 2 张牌
 enum class EffectType   { DAMAGE, BLOCK, DRAW, GAIN_ENERGY, APPLY_STATUS, HEAL, TRANSFORM, DELIVER,
                            GRANT_POWER,   // 获得持续型能力（能力牌），attribute = 能力名
                            EXHAUST_HAND,  // 消耗手牌，attribute = ALL/ATTACK/NON_ATTACK
                            ADD_CARD,      // 往牌堆生成卡牌，attribute = 卡牌 id（"$SELF" = 本牌复制）
                            DOUBLE,        // 翻倍某个属性，attribute = BLOCK/STRENGTH/DEXTERITY
-                           GROW,          // 永久成长：每打出一次，本牌数值永久 +value
+                           GROW,          // 按卡牌实例成长，持续范围由 attribute 决定
                            LOCK,          // 本回合限制：attribute = NO_DRAW/NO_PLAY/NO_ATTACK
                            UPGRADE_HAND,  // 随机升级手牌（value = 张数，升级后可升级全部）
                            PLAY_TOP,      // 免费打出抽牌堆顶的牌并消耗它
@@ -46,7 +66,23 @@ enum class EffectType   { DAMAGE, BLOCK, DRAW, GAIN_ENERGY, APPLY_STATUS, HEAL, 
                            PUT_BACK,      // 将手牌随机 1 张放到抽牌堆顶
                            EXHUME,        // 从消耗堆随机拿 1 张牌回手牌
                            COPY_HAND_CARD,// 随机复制手牌中一张攻击/能力牌，value = 复制张数
-                           THORNS };      // 本回合受到攻击时反伤（value = 反伤伤害）
+                           THORNS,        // 本回合受到攻击时反伤（value = 反伤伤害）
+                           DISCARD,
+                           DISCARD_DRAW,
+                           DRAW_TO_HAND_SIZE,
+                           NEXT_TURN,
+                           MULTIPLY_POISON,
+                           CHOKE,
+                           CORPSE_EXPLOSION,
+                           ESCAPE_PLAN,
+                           STORM_OF_STEEL,
+                           MALAISE,
+                           BULLET_TIME,
+                           SETUP,
+                           NIGHTMARE,
+                           DOPPELGANGER,
+                           NEXT_TURN_DOUBLE_DAMAGE,
+                           ALCHEMIZE };
 
 // 卡牌关键字：位标志，可组合（def.hasKeyword(CardKeyword::EXHAUST)）
 // 对应 JSON 字段：exhaust / ethereal / unplayable / xCost
@@ -93,6 +129,11 @@ struct CardEffect{
     bool timesFromX = false;   // true = times 取 X 费牌的 X（旋风斩）
     int  timesUpgraded = -1;   // 升级后的 times/力量倍率，-1 = 不变（重刃）
     std::string condition;     // 效果条件：TARGET_VULNERABLE / TARGET_KILLED / ENEMY_INTENDS_ATTACK
+
+    bool dealsDamage() const {
+        return type == EffectType::DAMAGE ||
+            (type == EffectType::EXHAUST_HAND && valueFrom == "DAMAGE_PER_CARD");
+    }
 };
 
 // 一张牌的模板；JSON 里不写的字段用注释中的缺省值
@@ -114,9 +155,22 @@ struct CardDef{
 
     // 关键字位掩码：EXHAUST / ETHEREAL / UNPLAYABLE / XCOST 的组合
     std::uint32_t keywords = 0;
+    // 升级后的关键字整体替换（例如：计算赌博 升级后移除消耗；余像/无限刀刃 升级后获得固有）
+    std::uint32_t keywordsUpgraded = 0;
+    bool hasKeywordsUpgraded = false;
 
-    bool hasKeyword(CardKeyword k) const {
-        return (keywords & static_cast<std::uint32_t>(k)) != 0;
+    std::uint32_t effectiveKeywords(bool upgraded) const {
+        return (upgraded && hasKeywordsUpgraded) ? keywordsUpgraded : keywords;
+    }
+    bool hasKeyword(CardKeyword k, bool upgraded = false) const {
+        return (effectiveKeywords(upgraded) & static_cast<std::uint32_t>(k)) != 0;
+    }
+    int effectiveCost(const CardInstance& card, bool corruption = false) const {
+        if (hasKeyword(CardKeyword::XCOST, card.upgraded)) return -1;
+        const int base = card.upgraded && costUpgraded >= 0 ? costUpgraded : cost;
+        if (base < 0) return base;
+        if (card.freeUntilPlayed || (corruption && type == CardType::SKILL)) return 0;
+        return std::max(0, base - card.constModifier - card.turnModifier);
     }
     void setKeyword(CardKeyword k, bool on = true) {
         if (on) keywords |=  static_cast<std::uint32_t>(k);

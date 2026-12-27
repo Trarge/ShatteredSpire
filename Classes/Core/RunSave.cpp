@@ -166,11 +166,14 @@ bool readMap(const Value& map, int chapter, bool legacyLayout, RunState& parsed,
     }
 
     // 旧地图允许自定义尺寸，固定三条路线。先限制尺寸，避免坏档触发巨量分配。
+    bool multiplayer = false;
+    if (map.HasMember("multiplayer") && !readBool(field(map, "multiplayer"), multiplayer))
+        return fail(error, "Invalid map generation mode");
     if (legacyLayout) {
         if (chapter != 1 || totalRows < 4 || totalRows > 256 || totalCols < 3 || totalCols > 256)
             return fail(error, "旧版地图的章节或尺寸无效");
-        parsed.map.generate(parsed.seed, MapConfig{totalRows, totalCols, 3});
-    } else if (!parsed.map.generateChapter(parsed.seed, chapter))
+        parsed.map.generate(parsed.seed, MapConfig{totalRows, totalCols, 3, 1, multiplayer});
+    } else if (!parsed.map.generateChapter(parsed.seed, chapter, multiplayer))
         return fail(error, "无效的地图章节");
     const auto& graph = parsed.map.graph();
     if (graph.totalRows != totalRows || graph.totalCols != totalCols)
@@ -259,6 +262,7 @@ std::string serialize(const RunState& run)
     }
     writer.Key("map");
     writer.StartObject();
+    writer.Key("multiplayer"); writer.Bool(graph.multiplayer);
     writer.Key("hasMap");              writer.Bool(!run.map.empty());
     writer.Key("totalRows");           writer.Int(graph.totalRows);
     writer.Key("totalCols");           writer.Int(graph.totalCols);

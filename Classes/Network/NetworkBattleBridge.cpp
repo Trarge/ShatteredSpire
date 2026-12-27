@@ -185,6 +185,12 @@ void writeCard(Writer& writer, const CardInstance& card)
     writer.Bool(card.upgraded);
     writer.Key("constModifier");
     writer.Int(card.constModifier);
+    writer.Key("turnModifier");
+    writer.Int(card.turnModifier);
+    writer.Key("freeUntilPlayed");
+    writer.Bool(card.freeUntilPlayed);
+    writer.Key("battleDamageModifier");
+    writer.Int(card.battleDamageModifier);
     writer.Key("cardUid");
     writer.Uint(card.uid);
     writer.EndObject();
@@ -197,6 +203,9 @@ CardInstance readCard(const rapidjson::Value& value)
     card.defId = stringMember(value, "cardId");
     card.upgraded = boolMember(value, "upgraded");
     card.constModifier = intMember(value, "constModifier");
+    card.turnModifier = intMember(value, "turnModifier");
+    card.freeUntilPlayed = boolMember(value, "freeUntilPlayed");
+    card.battleDamageModifier = intMember(value, "battleDamageModifier");
     card.uid = uintMember(value, "cardUid");
     return card;
 }
@@ -310,6 +319,9 @@ void writeCharacter(Writer& writer, const Character& character)
         writer.Int(power.second);
     }
     writer.EndObject();
+    writer.Key("nightmareCardId"); writer.String(character.nightmareCardId.c_str(), character.nightmareCardId.size());
+    writer.Key("nightmareUpgraded"); writer.Bool(character.nightmareUpgraded);
+    writer.Key("nightmareCount"); writer.Int(character.nightmareCount);
     writer.EndObject();
 }
 
@@ -349,6 +361,9 @@ Character readCharacter(const rapidjson::Value& value)
             }
         }
     }
+    character.nightmareCardId = stringMember(value, "nightmareCardId");
+    character.nightmareUpgraded = boolMember(value, "nightmareUpgraded");
+    character.nightmareCount = intMember(value, "nightmareCount");
     return character;
 }
 
@@ -421,7 +436,6 @@ bool readRunState(const rapidjson::Value& value, RunState& output)
     loaded.floor = intMember(value, "floor", 1);
     // 旧快照只有第一章；新快照的章节号必须有效，不能静默降回第一章。
     const int chapter = value.HasMember("chapter") ? intMember(value, "chapter") : 1;
-    if (!loaded.map.generateChapter(loaded.seed, chapter)) return false;
 
     const auto playersIt = value.FindMember("players");
     if (playersIt == value.MemberEnd() || !playersIt->value.IsArray()) return false;
@@ -439,6 +453,8 @@ bool readRunState(const rapidjson::Value& value, RunState& output)
         player.relics = readRelics(playerValue, "relics");
         loaded.players.push_back(std::move(player));
     }
+
+    if (!loaded.map.generateChapter(loaded.seed, chapter, loaded.players.size() > 1)) return false;
 
     const auto bonusIt = value.FindMember("cardBonus");
     if (bonusIt != value.MemberEnd() && bonusIt->value.IsArray())
@@ -490,6 +506,10 @@ void writeEnemy(Writer& writer, const Enemy& enemy)
     writer.Key("vulnerable"); writer.Int(enemy.vulnerable);
     writer.Key("weak"); writer.Int(enemy.weak);
     writer.Key("poison"); writer.Int(enemy.poison);
+    writer.Key("tmpStrength"); writer.Int(enemy.tmpStrength);
+    writer.Key("tmpStrengthTime"); writer.Int(enemy.tmpStrengthTime);
+    writer.Key("choke"); writer.Int(enemy.choke);
+    writer.Key("corpseExplosion"); writer.Bool(enemy.corpseExplosion);
     writer.Key("damageMultiplier"); writer.Int(enemy.damageMultiplier);
     writer.EndObject();
 }
@@ -507,6 +527,10 @@ Enemy readEnemy(const rapidjson::Value& value)
     enemy.vulnerable = intMember(value, "vulnerable");
     enemy.weak = intMember(value, "weak");
     enemy.poison = intMember(value, "poison");
+    enemy.tmpStrength = intMember(value, "tmpStrength");
+    enemy.tmpStrengthTime = intMember(value, "tmpStrengthTime");
+    enemy.choke = intMember(value, "choke");
+    enemy.corpseExplosion = boolMember(value, "corpseExplosion");
     enemy.damageMultiplier = std::max(1, intMember(value, "damageMultiplier", 1));
     return enemy;
 }
@@ -2071,7 +2095,7 @@ void NetworkBattleBridge::handleBattleMessage(LanSession& session,
                 return;
             }
 
-            _visualEvents.clear();
+            // Preserve earlier messages received during this frame.
             const auto eventsIt = root.FindMember("events");
             if (eventsIt != root.MemberEnd() && eventsIt->value.IsArray())
             {
@@ -2124,6 +2148,7 @@ void NetworkBattleBridge::handleBattleMessage(LanSession& session,
 
     if (action == "PLAY_CARD")
     {
+        battle->clearEvents();
         const int handIndex = intMember(root, "handIndex", -1);
         const int targetIndex = intMember(root, "targetIndex", -1);
         if (handIndex < 0 || !battle->playCard(
@@ -2133,7 +2158,7 @@ void NetworkBattleBridge::handleBattleMessage(LanSession& session,
             return;
         }
         const std::vector<BattleEvent> events = battle->events();
-        _visualEvents = events;
+        _visualEvents.insert(_visualEvents.end(), events.begin(), events.end());
         _battleDirty = true;
         broadcastBattleState(session, run, *battle, "PLAY_CARD_RESULT", sequence, &events);
     }
@@ -2143,7 +2168,7 @@ void NetworkBattleBridge::handleBattleMessage(LanSession& session,
         battle->endTurn();
         autoSkipDisconnectedTurns(*battle);
         const std::vector<BattleEvent> events = battle->events();
-        _visualEvents = events;
+        _visualEvents.insert(_visualEvents.end(), events.begin(), events.end());
         _battleDirty = true;
         broadcastBattleState(session, run, *battle, "END_TURN_RESULT", sequence, &events);
     }

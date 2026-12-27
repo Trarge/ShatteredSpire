@@ -85,7 +85,11 @@ bool BattleScene::init()
 
     setupBattle();   // 先有数据
     buildHud();      // 再画界面
-    refreshHud();    // 最后把数据刷上去
+    refreshHud();
+    if (!_networkBattle)
+    {
+        for (const auto& event : _battle->events()) playFeedback(event);
+    }
 
     if (!_networkBattle
         || GameManager::getInstance().networkBattleBridge().battleReady())
@@ -758,7 +762,7 @@ bool BattleScene::previewTarget(int index)
     const auto* def = CardDatabase::instance().find(card.defId);
     if (!def || def->target != TargetType::SINGLE_ENEMY || def->hasKeyword(CardKeyword::UNPLAYABLE) ||
         std::none_of(def->effects.begin(), def->effects.end(),
-            [](const CardEffect& e) { return e.type == EffectType::DAMAGE; })) return false;
+            [](const CardEffect& e) { return e.dealsDamage(); })) return false;
 
     _attackTarget = index;
     _tipLabel->setVisible(false);
@@ -820,28 +824,18 @@ void BattleScene::refreshStats()
 
     // 玩家：每个玩家都刷（名字 / 护甲 / 状态 / 血条目标值）
     auto statusesOf = [](const Character& ch) {
-        // 临时力量/敏捷（如「屈伸」：本回合 +2 力量）也要显示：
-        // 伤害/格挡结算用的是 strength + tmpStrength，状态条只显示 permanent 会看起来「没有状态」
-        const int strengthTotal  = ch.strength + ch.tmpStrength;
-        const int dexterityTotal = ch.dexterity + ch.tmpDexterity;
-
         std::vector<StatusEntry> list = {
-            { "力", Color3B(196, 88, 62),  strengthTotal },
-            { "敏", Color3B(88, 168, 108), dexterityTotal },
+            { "力", Color3B(196, 88, 62),  ch.totalStrength() },
+            { "敏", Color3B(88, 168, 108), ch.totalDexterity() },
             { "易", Color3B(150, 92, 190), ch.vulnerable },
             { "弱", Color3B(108, 120, 152), ch.weak },
             { "毒", Color3B(110, 172, 72), ch.poison },
         };
-        if (ch.tmpStrength > 0)
-        {
-            list[0].desc = StringUtils::format(
-                "力量：每层使攻击伤害 +1（其中临时 %d 层，本回合结束消失）", ch.tmpStrength);
-        }
-        if (ch.tmpDexterity > 0)
-        {
-            list[1].desc = StringUtils::format(
-                "敏捷：每层使获得的格挡 +1（其中临时 %d 层，本回合结束消失）", ch.tmpDexterity);
-        }
+
+        if (ch.tmpStrength)
+            list[0].desc = StringUtils::format("战斗力量 %d，临时力量 %+d（剩余 %d 回合，含本回合）", ch.strength, ch.tmpStrength, ch.tmpStrengthTime);
+        if (ch.tmpDexterity)
+            list[1].desc = StringUtils::format("战斗敏捷 %d，临时敏捷 %+d（剩余 %d 回合，含本回合）", ch.dexterity, ch.tmpDexterity, ch.tmpDexterityTime);
 
         std::vector<std::string> powerIds;
         for (const auto& kv : ch.powers)
@@ -938,7 +932,7 @@ void BattleScene::refreshStats()
         ui.maxHp    = std::max(1, e.maxHp);
         ui.shield->setValue(e.block);
         ui.status->setStatuses({
-            { "力", Color3B(196, 88, 62),  e.strength },
+            { "力", Color3B(196, 88, 62),  e.strength + e.tmpStrength },
             { "易", Color3B(150, 92, 190), e.vulnerable },
             { "弱", Color3B(108, 120, 152), e.weak },
             { "毒", Color3B(110, 172, 72), e.poison },
@@ -962,6 +956,13 @@ void BattleScene::refreshStats()
             case EnemyActionType::BUFF:
                 intent = "强化";
                 break;
+            case EnemyActionType::ADD_CARD:
+            {
+                const CardDef* cd = CardDatabase::instance().find(a->cardId);
+                intent = StringUtils::format("塞入「%s」", cd ? cd->name.c_str() : a->cardId.c_str());
+                if (a->times > 1) intent += StringUtils::format("×%d", a->times);
+                break;
+            }
             }
         }
         ui.intent->setString(intent);
@@ -1029,6 +1030,43 @@ void BattleScene::refreshStats()
     }
 }
 
+void BattleScene::playFeedback(const BattleEvent& event)
+{
+    using Type = BattleEvent::Type;
+    const bool status = event.type == Type::STATUS_APPLIED;
+    const bool heal = event.type == Type::HEALED;
+    const bool enemy = event.type == Type::ENEMY_HIT || (status && event.enemyIndex >= 0);
+    if (!event.triggersHitFeedback() && !(status && event.amount != 0) && !(heal && event.amount > 0)) return;
+    const int index = enemy ? event.enemyIndex : event.playerIndex;
+    if (index < 0 || static_cast<std::size_t>(index) >= (enemy ? _enemiesUi.size() : _playersUi.size())) return;
+    auto* view = enemy ? _enemiesUi[index].view : _playersUi[index].view;
+    if (!view) return;
+    const Vec2 pos = view->getPosition() + Vec2(0, 105);
+    if (status)
+    {
+        const auto& name = event.statusName;
+        const bool harmful = name == "WEAK" || name == "VULNERABLE" || name == "POISON"
+            || name == "CHOKE" || name == "CORPSE_EXPLOSION";
+        if (harmful && event.amount < 0) return;
+        const bool debuff = harmful || event.amount < 0;
+        view->playAura(debuff ? CharacterView::Aura::Debuff : CharacterView::Aura::Buff);
+        Sound::sfx(debuff ? "debuff" : "buff", .65f);
+    }
+    else if (heal)
+    {
+        view->playAura(CharacterView::Aura::Heal);
+        Sound::sfx("heal", .75f);
+        showFloatingText(StringUtils::format("+%d", event.amount), pos + Vec2(0, 24), Color3B(106, 255, 158));
+    }
+    else
+    {
+        view->playHit();
+        Sound::sfx(enemy ? "hit" : "hurt");
+        if (event.amount > 0)
+            showFloatingText(StringUtils::format("-%d", event.amount), pos, enemy ? Color3B(255, 130, 100) : Theme::hp());
+    }
+}
+
 void BattleScene::update(float dt)
 {
     // 联机战斗每帧先拉取 Bridge：成员在这里接收房主快照并刷新 UI；
@@ -1069,36 +1107,7 @@ void BattleScene::update(float dt)
             _previewing = false;
             _inputLock = 0.12f;
             refreshHud();
-            const auto events = bridge.takeVisualEvents();
-            for (const auto& event : events)
-            {
-                if (event.type == BattleEvent::Type::ENEMY_HIT
-                    && event.enemyIndex >= 0
-                    && event.enemyIndex < static_cast<int>(_enemiesUi.size())
-                    && _enemiesUi[static_cast<std::size_t>(event.enemyIndex)].view != nullptr)
-                {
-                    Sound::sfx("hit");
-                    showFloatingText(
-                        StringUtils::format("-%d", std::max(0, event.amount)),
-                        _enemiesUi[static_cast<std::size_t>(event.enemyIndex)].view->getPosition()
-                            + Vec2(0.0f, 105.0f),
-                        Color3B(255, 130, 100));
-                }
-                else if ((event.type == BattleEvent::Type::PLAYER_HIT
-                          || event.type == BattleEvent::Type::PLAYER_HP_LOSS)
-                         && event.playerIndex >= 0
-                         && event.playerIndex < static_cast<int>(_playersUi.size())
-                         && _playersUi[static_cast<std::size_t>(event.playerIndex)].view != nullptr)
-                {
-                    _playersUi[static_cast<std::size_t>(event.playerIndex)].view->playHit();
-                    Sound::sfx("hurt");
-                    showFloatingText(
-                        StringUtils::format("-%d", std::max(0, event.amount)),
-                        _playersUi[static_cast<std::size_t>(event.playerIndex)].view->getPosition()
-                            + Vec2(0.0f, 105.0f),
-                        Theme::hp());
-                }
-            }
+            for (const auto& event : bridge.takeVisualEvents()) playFeedback(event);
         }
     }
 
@@ -1371,15 +1380,17 @@ void BattleScene::rebuildHand()
             continue;
         }
 
-        CardView* card = CardView::create(inst, *def, [this, i]() { onCardClicked(i); });
+        CardInstance shown = inst;
+        if (def->type == CardType::SKILL && me.power("corruption") > 0) shown.freeUntilPlayed = true;
+        CardView* card = CardView::create(shown, *def, [this, i]() { onCardClicked(i); });
         if (card == nullptr)
         {
             _cards.push_back(nullptr);
             continue;
         }
 
-        const int cost = ((inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost) - inst.constModifier;
-        card->setPlayable(myTurn && me.energy >= cost);
+        const int cost = def->effectiveCost(inst, _battle->localCharacter().power("corruption") > 0);
+        card->setPlayable(myTurn && me.energy >= cost && !def->hasKeyword(CardKeyword::UNPLAYABLE, inst.upgraded));
         card->setDamageResolver([this](int base) {
             return _battle->localCharacter().outgoingDamage(base);
         });
@@ -1649,15 +1660,17 @@ void BattleScene::syncHandAnimated(const HandSnapshot& before, bool handWiped, f
             continue;
         }
 
-        CardView* card = CardView::create(inst, *def, [this, i]() { onCardClicked(static_cast<int>(i)); });
+        CardInstance shown = inst;
+        if (def->type == CardType::SKILL && me.power("corruption") > 0) shown.freeUntilPlayed = true;
+        CardView* card = CardView::create(shown, *def, [this, i]() { onCardClicked(static_cast<int>(i)); });
         if (card == nullptr)
         {
             _cards.push_back(nullptr);
             continue;
         }
 
-        const int cost = ((inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost) - inst.constModifier;
-        card->setPlayable(myTurn && me.energy >= cost);
+        const int cost = def->effectiveCost(inst, _battle->localCharacter().power("corruption") > 0);
+        card->setPlayable(myTurn && me.energy >= cost && !def->hasKeyword(CardKeyword::UNPLAYABLE, inst.upgraded));
         card->setDamageResolver([this](int base) {
             return _battle->localCharacter().outgoingDamage(base);
         });
@@ -2107,7 +2120,7 @@ void BattleScene::onCardClicked(int handIndex)
         _cards[_selected]->setSelected(false);
     }
 
-    const int cost = ((inst.upgraded && def->costUpgraded >= 0) ? def->costUpgraded : def->cost) - inst.constModifier;
+    const int cost = def->effectiveCost(inst, _battle->localCharacter().power("corruption") > 0);
     if (_battle->localCharacter().energy < cost)
     {
         // 能量不足：牌泛红抖动 + 红字上飘
@@ -2133,7 +2146,7 @@ void BattleScene::onCardClicked(int handIndex)
     if (def->target == TargetType::SINGLE_ENEMY)
     {
         const bool attack = std::any_of(def->effects.begin(), def->effects.end(),
-            [](const CardEffect& e) { return e.type == EffectType::DAMAGE; });
+            [](const CardEffect& e) { return e.dealsDamage(); });
         showTip(attack ? kAttackHint : "点击敌人以打出「" + def->name + "」");
     }
     else if (def->hasKeyword(CardKeyword::UNPLAYABLE))
@@ -2305,21 +2318,12 @@ void BattleScene::playSelected(int targetIndex)
         RunStats::addKill(killed);
     }
 
-    // 受击反馈：逐个敌人比较血量，掉血的才播
+    // 完全格挡和零伤害也算命中。
     float hitDelay = 0.0f;
-    const auto& enemies = _battle->enemies();
-
-    bool dealtDamage = false;
-    for (std::size_t i = 0; i < enemies.size() && i < _enemiesUi.size(); ++i)
-    {
-        if (enemies[i].hp < enemyHpBefore[i])
-        {
-            dealtDamage = true;
-            break;
-        }
-    }
-
-    if (dealtDamage)
+    const auto feedback = _battle->events();
+    if (std::any_of(feedback.begin(), feedback.end(), [](const BattleEvent& event) {
+        return event.type == BattleEvent::Type::ENEMY_HIT;
+    }))
     {
         // 攻击牌：玩家先向敌人方向前冲
         {
@@ -2332,36 +2336,11 @@ void BattleScene::playSelected(int targetIndex)
 
         hitDelay = 0.55f;
         _inputLock = 0.55f;
-
-        for (std::size_t i = 0; i < enemies.size() && i < _enemiesUi.size(); ++i)
-        {
-            if (enemies[i].hp >= enemyHpBefore[i] || _enemiesUi[i].view == nullptr)
-            {
-                continue;
-            }
-
-            const int dmg = enemyHpBefore[i] - enemies[i].hp;
-            const int idx = static_cast<int>(i);
-
-            // 命中比前冲晚 0.1 秒，看起来是"冲过去打到"
-            this->runAction(Sequence::create(
-                DelayTime::create(0.10f),
-                CallFunc::create([this, idx, dmg]() {
-                    if (idx < 0 || idx >= static_cast<int>(_enemiesUi.size()) ||
-                        _enemiesUi[static_cast<std::size_t>(idx)].view == nullptr)
-                    {
-                        return;
-                    }
-                    CharacterView* view = _enemiesUi[static_cast<std::size_t>(idx)].view;
-                    view->playHit();
-                    Sound::sfx("hit");
-                    showFloatingText(StringUtils::format("-%d", dmg),
-                                     view->getPosition() + Vec2(0.0f, 105.0f),
-                                     Color3B(255, 130, 100));
-                }),
-                nullptr));
-        }
     }
+
+    this->runAction(Sequence::create(DelayTime::create(.10f), CallFunc::create([this, feedback]() {
+        for (const auto& event : feedback) playFeedback(event);
+    }), nullptr));
 
     // 打出后生成的牌：先在屏幕中央展示 1.5 秒，再飞到对应牌堆
     std::vector<CardInstance> addedToDraw;
@@ -2591,6 +2570,7 @@ void BattleScene::onEndTurn(Ref* sender)
             hits.push_back(ev);
         }
     }
+    const auto turnEvents = _battle->events();
     _battle->clearEvents();
 
     const bool over = _battle->finished();
@@ -2601,6 +2581,7 @@ void BattleScene::onEndTurn(Ref* sender)
 
     if (waitingForTeammate)
     {
+        for (const auto& event : turnEvents) playFeedback(event);
         showTurnBanner("等待队友行动", 0.15f, 0.45f);
         this->runAction(Sequence::create(
             DelayTime::create(0.2f),
@@ -2630,18 +2611,31 @@ void BattleScene::onEndTurn(Ref* sender)
     }
 
     // 逐段播放每个敌人的伤害
-    int cumulative = 0;
-    int cumulativeBlocked = 0;
-    for (std::size_t i = 0; i < hits.size(); ++i)
+    int hp = playerHpBefore;
+    int block = playerBlockBefore;
+    int attackCount = 0;
+    for (const auto& event : turnEvents)
     {
-        cumulative += hits[i].amount;
-        cumulativeBlocked += hits[i].blocked;
-
-        const int amount  = hits[i].amount;
-        const int hpAfter = playerHpBefore - cumulative;
-        const int blockAfter = std::max(0, playerBlockBefore - cumulativeBlocked);
-        const float at    = kFirstHitAt + kHitGap * static_cast<float>(i);
-        const int enemyIdx = hits[i].enemyIndex;
+        const bool attack = event.type == BattleEvent::Type::PLAYER_HIT;
+        const bool local = event.playerIndex == static_cast<int>(_battle->localIndex());
+        if (attack) ++attackCount;
+        const float at = attackCount ? kFirstHitAt + kHitGap * (attackCount - 1) : .35f;
+        if (local && (attack || event.type == BattleEvent::Type::PLAYER_HP_LOSS)) hp -= event.amount;
+        if (local && event.type == BattleEvent::Type::HEALED) hp += event.amount;
+        if (local && attack) block = std::max(0, block - event.blocked);
+        const int hpAfter = hp, blockAfter = block;
+        this->runAction(Sequence::create(DelayTime::create(at),
+            CallFunc::create([this, event, local, attack, hpAfter, blockAfter]() {
+                playFeedback(event);
+                if (!local) return;
+                const auto index = _battle->localIndex();
+                if (attack && index < _playersUi.size() && _playersUi[index].shield)
+                    _playersUi[index].shield->setValue(blockAfter);
+                if (attack || event.type == BattleEvent::Type::PLAYER_HP_LOSS || event.type == BattleEvent::Type::HEALED)
+                    setPlayerHpDisplay(hpAfter);
+            }), nullptr));
+        if (!attack) continue;
+        const int enemyIdx = event.enemyIndex;
 
         // 敌人出手前先向玩家方向前冲
         this->runAction(Sequence::create(
@@ -2653,34 +2647,6 @@ void BattleScene::onEndTurn(Ref* sender)
                     return;
                 }
                 _enemiesUi[static_cast<std::size_t>(enemyIdx)].view->playAttack(-1.0f);
-            }),
-            nullptr));
-
-        this->runAction(Sequence::create(
-            DelayTime::create(at),
-            CallFunc::create([this, amount, hpAfter, blockAfter]() {
-                const std::size_t local = _battle->localIndex();
-                if (local < _playersUi.size())
-                {
-                    PlayerUi& ui = _playersUi[local];
-                    if (ui.view != nullptr)
-                    {
-                        ui.view->playHit();
-                        Sound::sfx("hurt");
-                    }
-                    // 护甲实时扣减：盾牌数字跟着每次受击往下掉，归零自动隐藏
-                    if (ui.shield != nullptr)
-                    {
-                        ui.shield->setValue(blockAfter);
-                    }
-                    if (amount > 0 && ui.view != nullptr)
-                    {
-                        showFloatingText(StringUtils::format("-%d", amount),
-                                         ui.view->getPosition() + Vec2(0.0f, 105.0f),
-                                         Theme::hp());
-                    }
-                }
-                setPlayerHpDisplay(hpAfter);
             }),
             nullptr));
     }

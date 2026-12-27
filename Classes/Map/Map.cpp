@@ -87,14 +87,16 @@ void DungeonMap::generate(std::uint32_t seed, const MapConfig& config)
     _progress = {};
 }
 
-bool DungeonMap::generateChapter(std::uint32_t runSeed, int chapter)
+bool DungeonMap::generateChapter(std::uint32_t runSeed, int chapter, bool multiplayer)
 {
     if (chapter < 1 || chapter > kChapterCount) return false;
     static constexpr MapConfig chapters[kChapterCount] = {
         {8, 5, 3, 1}, {9, 6, 4, 2}, {10, 7, 5, 3}
     };
     const auto chapterSeed = runSeed ^ (0x9E3779B9u * static_cast<std::uint32_t>(chapter - 1));
-    generate(chapterSeed, chapters[chapter - 1]);
+    auto config = chapters[chapter - 1];
+    config.multiplayer = multiplayer;
+    generate(chapterSeed, config);
     return true;
 }
 

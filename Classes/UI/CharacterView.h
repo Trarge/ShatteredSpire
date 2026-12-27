@@ -18,6 +18,8 @@ public:
     static CharacterView* create(float width, float height);
 
     // 受击反馈：泛红 + 抖动
+    enum class Aura { Buff, Debuff, Heal };
+    void playAura(Aura kind);
     void playHit();
 
     // 攻击前冲：dirX = +1 朝右、-1 朝左（前冲后自动回到原位）
