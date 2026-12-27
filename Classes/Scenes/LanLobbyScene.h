@@ -29,7 +29,7 @@
 
 namespace cocos2d {
     namespace ui {
-        class EditBox;
+        class TextField;
     }
 }
 
@@ -64,7 +64,7 @@ private:
     void addPanel(const cocos2d::Vec2& bottomLeft, const cocos2d::Size& size);
     void addInputBox(const cocos2d::Size& inputSize, const std::string& placeholder,
                      const cocos2d::Vec2& position, int maxLength,
-                     cocos2d::ui::EditBox** out);
+                     cocos2d::ui::TextField** out);
 
     void processNetworkEvents();
     bool handleResumeMessage(const std::string& payloadJson);
@@ -80,9 +80,9 @@ private:
     cocos2d::MenuItemLabel* _readyItem = nullptr;
     cocos2d::MenuItemLabel* _startItem = nullptr;
 
-    cocos2d::ui::EditBox* _serverInput = nullptr;
-    cocos2d::ui::EditBox* _nameInput = nullptr;
-    cocos2d::ui::EditBox* _roomCodeInput = nullptr;
+    cocos2d::ui::TextField* _serverInput = nullptr;
+    cocos2d::ui::TextField* _nameInput = nullptr;
+    cocos2d::ui::TextField* _roomCodeInput = nullptr;
 
     cocos2d::Label* _statusLabel = nullptr;
     cocos2d::Label* _roomInfoLabel = nullptr;

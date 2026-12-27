@@ -7,8 +7,11 @@
 #include "Network/LanSession.h"
 #include "Network/NetworkBattleBridge.h"
 #include "Map/Map.h"
+#include "Relic/RelicDatabase.h"
 #include "Scenes/SceneRouter.h"
+#include "UI/RelicBar.h"
 #include "UI/Theme.h"
+#include "UI/Tooltip.h"
 #include "UI/TopBar.h"
 
 USING_NS_CC;
@@ -60,6 +63,31 @@ bool MapScene::init()
 
     buildBackground();
     buildTopBar();
+
+    // 遗物栏：和战斗界面一样放在顶部栏下面，悬停显示名称/效果
+    _relicBar = RelicBar::create();
+    _relicBar->setPosition(Director::getInstance()->getVisibleOrigin().x + 24.0f,
+                           Director::getInstance()->getVisibleOrigin().y + 548.0f);
+    this->addChild(_relicBar, 11);
+    _relicBar->setHoverHandler([this](const std::string& t, const std::string& b, const Vec2& p) {
+        if (_tooltip == nullptr)
+        {
+            return;
+        }
+        if (t.empty())
+        {
+            _tooltip->hideFrom(_relicBar);
+        }
+        else
+        {
+            _tooltip->show(t, b, p, _relicBar);
+        }
+    });
+
+    _tooltip = Tooltip::create();
+    this->addChild(_tooltip, 35);
+
+    refreshTopBarValues();   // 建好遗物栏后刷新一次（buildTopBar 里那次还没建）
 
     _mapLayer = Node::create();
     _mapLayer->setContentSize(Size(960.0f, 640.0f));
@@ -219,6 +247,11 @@ void MapScene::refreshTopBarValues()
     _topBar->setGold(me.money);
     _topBar->setDeckCount(static_cast<int>(me.deck.size()));
     _topBar->setCenterText(StringUtils::format("第 %d 章 · 第 %d 层", run.currentChapter(), std::max(1, run.floor)));
+
+    if (_relicBar != nullptr)
+    {
+        _relicBar->setRelics(gm.localRunPlayer().relics);
+    }
 }
 
 Vec2 MapScene::nodePosition(int row, int col) const
@@ -424,7 +457,25 @@ void MapScene::applyMapOutcome(const MapNodeOutcome& outcome)
     }
     else if (outcome.nodeType == MapNodeType::TREASURE)
     {
-        message = outcome.grantedRelics.empty() ? "宝箱：空无一物" : "宝箱：获得遗物";
+        // 只展示本地玩家拿到的遗物；逐个弹出（图片 + 名称 + 效果）
+        std::vector<std::string> localRelics;
+        const auto& localPlayer = GameManager::getInstance().localRunPlayer();
+        for (const auto& reward : outcome.grantedRelics)
+        {
+            if (reward.playerUid == localPlayer.uid)
+            {
+                localRelics.push_back(reward.relicId);
+            }
+        }
+
+        if (!localRelics.empty())
+        {
+            showRelicPopup(localRelics);
+        }
+        else
+        {
+            message = outcome.grantedRelics.empty() ? "宝箱：空无一物" : "宝箱：获得遗物";
+        }
     }
     else if (outcome.nodeType == MapNodeType::SHOP)
     {
@@ -435,7 +486,10 @@ void MapScene::applyMapOutcome(const MapNodeOutcome& outcome)
         message = "继续前进";
     }
 
-    showToast(message);
+    if (!message.empty())
+    {
+        showToast(message);
+    }
 
     // 营火/宝箱即时结算后落盘（联机时 saveCheckpoint 会自行跳过），
     // 再刷新顶部生命/金币/牌组。refreshTopBarValues 按本地角色槽位取值。
@@ -458,4 +512,117 @@ void MapScene::showToast(const std::string& text)
         DelayTime::create(1.6f),
         FadeOut::create(0.5f),
         nullptr));
+}
+
+// ---------------------------------------------------------------------------
+// 宝箱：获得遗物弹窗
+// ---------------------------------------------------------------------------
+void MapScene::showRelicPopup(const std::vector<std::string>& relicIds)
+{
+    for (const auto& id : relicIds)
+    {
+        _relicPopupQueue.push_back(id);
+    }
+
+    if (_relicPopup == nullptr)
+    {
+        openNextRelicPopup();
+    }
+}
+
+void MapScene::openNextRelicPopup()
+{
+    if (_relicPopupQueue.empty())
+    {
+        return;
+    }
+
+    const std::string relicId = _relicPopupQueue.front();
+    _relicPopupQueue.erase(_relicPopupQueue.begin());
+
+    const auto origin = Director::getInstance()->getVisibleOrigin();
+
+    _relicPopup = Node::create();
+    this->addChild(_relicPopup, 40);
+
+    // 遮罩：挡住背后的地图点击
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 180), 2000, 2000);
+    mask->setPosition(-520, -680);
+    _relicPopup->addChild(mask, 0);
+
+    auto maskListener = EventListenerTouchOneByOne::create();
+    maskListener->setSwallowTouches(true);
+    maskListener->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
+
+    // 面板
+    auto panel = LayerColor::create(Color4B(Theme::panel()), 460, 420);
+    panel->setPosition(origin.x + 250.0f, origin.y + 110.0f);
+    _relicPopup->addChild(panel, 1);
+
+    auto border = DrawNode::create();
+    border->drawRect(Vec2(origin.x + 250.0f, origin.y + 110.0f),
+                     Vec2(origin.x + 710.0f, origin.y + 530.0f),
+                     Color4F(Color3B(96, 90, 78)));
+    _relicPopup->addChild(border, 2);
+
+    auto title = Label::createWithSystemFont("获得遗物", Theme::font(), 28);
+    title->setColor(Theme::gold());
+    title->setPosition(origin.x + 480.0f, origin.y + 500.0f);
+    _relicPopup->addChild(title, 3);
+
+    // 遗物图片
+    const RelicDef* def = RelicDatabase::instance().find(relicId);
+    Sprite* icon = Sprite::create("ui/relics/" + relicId + ".png");
+    if (icon != nullptr)
+    {
+        const Size size = icon->getContentSize();
+        if (size.width > 0.0f && size.height > 0.0f)
+        {
+            const float scale = std::min(150.0f / size.width, 150.0f / size.height);
+            icon->setScale(scale);
+        }
+        icon->setPosition(origin.x + 480.0f, origin.y + 405.0f);
+        _relicPopup->addChild(icon, 3);
+    }
+
+    // 名称
+    auto nameLabel = Label::createWithSystemFont(def != nullptr ? def->name : relicId,
+                                                 Theme::font(), 26);
+    nameLabel->setColor(Theme::text());
+    nameLabel->setPosition(origin.x + 480.0f, origin.y + 295.0f);
+    _relicPopup->addChild(nameLabel, 3);
+
+    // 效果
+    auto descLabel = Label::createWithSystemFont(def != nullptr ? def->description : "",
+                                                 Theme::font(), 18);
+    descLabel->setColor(Theme::dim());
+    descLabel->setAnchorPoint(Vec2(0.5f, 1.0f));
+    descLabel->setPosition(origin.x + 480.0f, origin.y + 262.0f);
+    descLabel->setWidth(390.0f);
+    descLabel->setOverflow(Label::Overflow::RESIZE_HEIGHT);
+    descLabel->setLineSpacing(5.0f);
+    _relicPopup->addChild(descLabel, 3);
+
+    // 确定
+    auto okLabel = Label::createWithSystemFont("确定", Theme::font(), 26);
+    okLabel->setColor(Theme::gold());
+    auto okItem = MenuItemLabel::create(okLabel, [this](Ref*) { closeRelicPopup(); });
+    auto menu = Menu::create(okItem, nullptr);
+    menu->setPosition(origin.x + 480.0f, origin.y + 160.0f);
+    _relicPopup->addChild(menu, 4);
+}
+
+void MapScene::closeRelicPopup()
+{
+    if (_relicPopup != nullptr)
+    {
+        _relicPopup->removeFromParent();
+        _relicPopup = nullptr;
+    }
+
+    if (!_relicPopupQueue.empty())
+    {
+        openNextRelicPopup();
+    }
 }
