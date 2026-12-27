@@ -198,9 +198,8 @@ void StatusBar::setStatuses(const std::vector<StatusEntry>& entries)
                      Color4F(Color3B(230, 226, 216)));
         item->addChild(bg, 0);
 
-        auto label = Label::createWithSystemFont(
-            StringUtils::format("%s%d", entry.name.c_str(), entry.stacks),
-            Theme::font(), 14);
+        auto label = Theme::battleLabel(
+            StringUtils::format("%s%d", entry.name.c_str(), entry.stacks), 14);
         label->setColor(Color3B(255, 255, 255));
         label->setPosition(Vec2(0.0f, 0.0f));
         item->addChild(label, 1);

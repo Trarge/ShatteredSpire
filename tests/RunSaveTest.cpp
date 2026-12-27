@@ -71,6 +71,11 @@ void advanceToTreasure(RunState& run)
             expect(run.completeCurrentMapNode().accepted, "Could not settle battle");
             settledBattle = true;
         }
+        if (entered.nodeType == MapNodeType::REST) {
+            for (std::size_t i = 0; i < run.players.size(); ++i)
+                if (run.players[i].restPending)
+                    expect(run.map.chooseRest(run, i, entered.nodeId, 0), "Could not finish camp");
+        }
         if (row == treasureRow) {
             expect(entered.nodeType == MapNodeType::TREASURE && entered.grantedRelics.size() == run.playerCount(),
                    "Treasure should grant each player a relic");
@@ -511,6 +516,9 @@ void testGameManagerSaveRestore()
             expect(!next.empty(), "Missing route to boss");
             const auto entered = route.enterMapNode(next.front());
             expect(entered.accepted, "Could not enter room on boss route");
+            if (entered.nodeType == MapNodeType::REST) {
+                expect(route.map.chooseRest(route, 0, entered.nodeId, 0), "Could not finish camp on boss route");
+            }
             if (row == 0) {
                 expect(entered.nextState == GameState::BATTLE && !route.map.progress().currentNodeResolved,
                        "Expected an unresolved first battle");
@@ -574,6 +582,7 @@ void testGameManagerSaveRestore()
 int main(int argc, char** argv)
 {
     try {
+        if (argc > 2) cocos2d::FileUtils::getInstance()->setWritablePath(argv[2]);
         if (argc > 1) cocos2d::FileUtils::getInstance()->addSearchPath(argv[1], true);
         expect(RelicDatabase::instance().load("data/relics/index.json"), "Could not load relic definitions");
         expect(CardDatabase::instance().load("data/cards/index.json"), "Could not load card definitions");

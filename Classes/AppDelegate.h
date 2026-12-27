@@ -20,6 +20,9 @@ public:
     virtual void applicationDidEnterBackground();
 
     virtual void applicationWillEnterForeground();
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
+    void applicationScreenSizeChanged(int width, int height) override;
+#endif
 };
 
 #endif // _APP_DELEGATE_H_

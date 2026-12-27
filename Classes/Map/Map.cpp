@@ -1,6 +1,7 @@
 ﻿#include "Map/Map.h"
 
 #include "Core/Rng.h"
+#include "Card/CardDatabase.h"
 #include "Core/RunState.h"
 #include "Enemy/EnemyDatabase.h"
 #include "Map/MapGenerator.h"
@@ -142,14 +143,7 @@ MapNodeOutcome DungeonMap::enterNode(RunState& run, int nodeId)
     _progress.visitedNodeIds.reserve(_progress.visitedNodeIds.size() + 1);
 
     if (node.type == MapNodeType::REST) {
-        for (std::size_t i = 0; i < run.players.size(); ++i) {
-            auto& player = run.players[i];
-            if (player.hp <= 0 || player.hp >= player.maxHp) continue;
-            const int amount = static_cast<int>(static_cast<std::int64_t>(player.maxHp) * 30 / 100);
-            const int healed = std::min(player.maxHp - player.hp, std::max(1, amount));
-            player.hp += healed;
-            outcome.healedPerPlayer[i] = healed;
-        }
+        for (auto& player : run.players) player.restPending = player.hp > 0;
     } else if (node.type == MapNodeType::TREASURE) {
         Rng nodeRng(node.encounterSeed ^ 0x54525352u);
         outcome.grantedRelics = grantNodeRelics(run, nodeRng, node.type);
@@ -159,9 +153,34 @@ MapNodeOutcome DungeonMap::enterNode(RunState& run, int nodeId)
 
     _progress.currentNodeId = nodeId;
     _progress.visitedNodeIds.push_back(nodeId);
-    _progress.currentNodeResolved = outcome.nextState == GameState::MAP;
+    _progress.currentNodeResolved = outcome.nextState == GameState::MAP &&
+        std::none_of(run.players.begin(), run.players.end(), [](const PlayerRunState& p) { return p.restPending; });
     run.floor = currentFloor();
     return outcome;
+}
+
+bool DungeonMap::chooseRest(RunState& run, std::size_t slot, int nodeId, std::uint32_t cardUid)
+{
+    const auto* node = currentNode();
+    if (!node || node->type != MapNodeType::REST || node->id != nodeId ||
+        _progress.currentNodeResolved || slot >= run.players.size()) return false;
+
+    auto& player = run.players[slot];
+    if (!player.restPending) return false;
+    if (cardUid == 0) {
+        player.hp += player.restHealAmount();
+    } else {
+        auto card = std::find_if(player.deck.begin(), player.deck.end(),
+            [cardUid](const CardInstance& c) { return c.uid == cardUid; });
+        if (card == player.deck.end() || card->upgraded) return false;
+        const auto* def = CardDatabase::instance().find(card->defId);
+        if (!def || !def->canUpgrade) return false;
+        card->upgraded = true;
+    }
+    player.restPending = false;
+    _progress.currentNodeResolved = std::none_of(run.players.begin(), run.players.end(),
+        [](const PlayerRunState& p) { return p.restPending; });
+    return true;
 }
 
 MapEncounterSpec DungeonMap::buildCurrentEncounter() const
@@ -177,27 +196,49 @@ MapEncounterSpec DungeonMap::buildCurrentEncounter() const
 
     const auto& database = EnemyDatabase::instance();
     static const std::vector<std::string> fallback = {"cultist", "jaw_worm", "louse", "spitter"};
-    const auto& pool = database.isLoaded() && !database.allIds().empty() ? database.allIds() : fallback;
     Rng rng(node->encounterSeed);
 
     const int extraChapters = _graph.chapter - 1;
     int count = 1;
+    EnemyRole role = EnemyRole::NORMAL;
     switch (node->type) {
     case MapNodeType::MONSTER:
         count = rng.range(1, 2);
+        role = EnemyRole::NORMAL;
         encounter.hpMultiplier = 1.0f + 0.1f * extraChapters;
         break;
     case MapNodeType::ELITE:
         count = 2;
+        role = EnemyRole::ELITE;
         encounter.hpMultiplier = 1.35f + 0.15f * extraChapters;
         break;
     case MapNodeType::BOSS:
+        role = EnemyRole::BOSS;
         encounter.hpMultiplier = 2.5f + 0.5f * extraChapters;
         break;
     default:
         break;
     }
 
+    // 优先使用 data/enemies/encounters.json 里策划好的组合：小怪、精英、首领各有独立池。
+    if (database.isLoaded()) {
+        const auto& groups = database.encounters(role);
+        if (!groups.empty()) {
+            const int pick = rng.range(0, static_cast<int>(groups.size()) - 1);
+            encounter.enemyIds = groups[static_cast<std::size_t>(pick)];
+            return encounter;
+        }
+    }
+
+    // 兜底：数据库加载后按等级筛选可用怪物；未加载时保留原 4 只测试怪，保证旧测试和早期开局可运行。
+    std::vector<std::string> roleIds;
+    if (database.isLoaded()) {
+        for (const auto& id : database.allIds()) {
+            const EnemyDef* def = database.find(id);
+            if (def != nullptr && def->role == role) roleIds.push_back(id);
+        }
+    }
+    const std::vector<std::string>& pool = !roleIds.empty() ? roleIds : fallback;
     for (int i = 0; i < count; ++i) {
         encounter.enemyIds.push_back(pool[rng.range(0, static_cast<int>(pool.size()) - 1)]);
     }
@@ -260,8 +301,8 @@ bool DungeonMap::restoreProgress(int currentNodeId, bool currentNodeResolved, bo
         const bool expectedBossDefeated = isBossNode && currentNodeResolved;
         if (bossDefeated != expectedBossDefeated) return false;
 
-        // 路径末尾就是当前节点。宝箱、休整等非战斗节点进入时已结算。
-        if (!currentNodeResolved && !isBattleNode(previous->type)) return false;
+        // 路径末尾就是当前节点。休息处需要等待玩家选择。
+        if (!currentNodeResolved && previous->type != MapNodeType::REST && !isBattleNode(previous->type)) return false;
     }
 
     MapProgress progress;

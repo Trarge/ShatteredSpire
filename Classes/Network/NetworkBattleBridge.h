@@ -83,6 +83,7 @@ public:
     bool takeRunStart(std::uint32_t& seed, std::vector<std::string>& characters);
 
     // 房主会真正选节点；成员只发送请求，返回值不表示节点已经执行。
+    bool requestRest(LanSession& session, RunState& run, int nodeId, std::uint32_t cardUid);
     bool requestMapNode(LanSession& session, RunState& run, int nodeId);
     bool takeMapOutcome(MapNodeOutcome& outcome);
     bool takeRunStateRefresh();

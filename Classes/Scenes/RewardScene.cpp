@@ -1,4 +1,6 @@
+#include "UI/DisplaySettings.h"
 #include "Scenes/RewardScene.h"
+#include "Audio/Sound.h"
 
 #include <algorithm>
 
@@ -26,6 +28,7 @@ Scene* RewardScene::createScene()
 {
     auto scene = Scene::create();
     auto layer = RewardScene::create();
+    DisplaySettings::centerContent(layer);
     scene->addChild(layer);
     return scene;
 }
@@ -36,6 +39,8 @@ bool RewardScene::init()
     {
         return false;
     }
+
+    Sound::playBgm("bgm_map", 0.54f);
 
     buildBackground();
     {
@@ -61,16 +66,16 @@ bool RewardScene::init()
     if (run.isVictory()) destination = "通关结算 →";
     else if (run.map.progress().bossDefeated)
         destination = StringUtils::format("进入第 %d 章 →", run.currentChapter() + 1);
-    auto nextLabel = Label::createWithSystemFont(destination, Theme::font(), 26);
+    auto nextLabel = Theme::label(destination, Theme::font(), 26);
     nextLabel->setColor(Theme::gold());
-    nextLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
-    auto nextItem = MenuItemLabel::create(nextLabel, CC_CALLBACK_1(RewardScene::onNextPage, this));
+    nextLabel->enableOutline(Color4B(0, 0, 0, 200), 6);
+    auto nextItem = Theme::menuItem(nextLabel, CC_CALLBACK_1(RewardScene::onNextPage, this));
     auto nextMenu = Menu::create(nextItem, nullptr);
     nextMenu->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                           Director::getInstance()->getVisibleOrigin().y + 74.0f);
     this->addChild(nextMenu, 8);
 
-    _hint = Label::createWithSystemFont("点击奖励领取", Theme::font(), 16);
+    _hint = Theme::label("点击奖励领取", Theme::font(), 16);
     _hint->setColor(Theme::dim());
     _hint->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                        Director::getInstance()->getVisibleOrigin().y + 120.0f);
@@ -112,26 +117,23 @@ void RewardScene::update(float dt)
 void RewardScene::buildBackground()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto size   = Director::getInstance()->getVisibleSize();
 
-    auto black = LayerColor::create(Color4B(12, 10, 16, 255), size.width, size.height);
-    black->setPosition(origin);
+    auto black = LayerColor::create(Color4B(12, 10, 16, 255));
+    DisplaySettings::coverScreen(black);
     this->addChild(black, -3);
 
     auto bg = Sprite::create("ui/battle/bg_battle.jpg");
     if (bg != nullptr)
     {
-        const Size s = bg->getContentSize();
-        bg->setScale(std::max(size.width / s.width, size.height / s.height));
-        bg->setPosition(origin.x + size.width * 0.5f, origin.y + size.height * 0.5f);
+        DisplaySettings::coverScreen(bg);
         bg->setOpacity(90);
         this->addChild(bg, -2);
     }
 
-    auto title = Label::createWithSystemFont("战斗胜利", Theme::font(), 44);
+    auto title = Theme::label("战斗胜利", Theme::font(), 44);
     title->setColor(Theme::gold());
-    title->enableOutline(Color4B(50, 26, 8, 255), 5);
-    title->enableShadow(Color4B(0, 0, 0, 200), Size(4, -4), 6);
+    title->enableOutline(Color4B(50, 26, 8, 255), 10);
+    title->enableShadow(Color4B(0, 0, 0, 200), Size(8, -8), 12);
     title->setPosition(origin.x + 480.0f, origin.y + 566.0f);
     this->addChild(title, 4);
 }
@@ -207,19 +209,19 @@ void RewardScene::rebuildList()
                      Color4F(row.claimed ? Color3B(70, 66, 76) : Color3B(120, 108, 78)));
         node->addChild(bg, 0);
 
-        auto title = Label::createWithSystemFont(row.title, Theme::font(), 24);
+        auto title = Theme::label(row.title, Theme::font(), 24);
         title->setColor(row.claimed ? Color3B(120, 116, 110) : Theme::text());
         title->setAnchorPoint(Vec2(0.0f, 0.5f));
         title->setPosition(Vec2(24.0f, kRowHeight * 0.62f));
         node->addChild(title, 1);
 
-        auto detail = Label::createWithSystemFont(row.detail, Theme::font(), 15);
+        auto detail = Theme::label(row.detail, Theme::font(), 15);
         detail->setColor(row.claimed ? Color3B(90, 86, 82) : Theme::dim());
         detail->setAnchorPoint(Vec2(0.0f, 0.5f));
         detail->setPosition(Vec2(24.0f, kRowHeight * 0.26f));
         node->addChild(detail, 1);
 
-        auto state = Label::createWithSystemFont(row.claimed ? "已领取" : "领取",
+        auto state = Theme::label(row.claimed ? "已领取" : "领取",
                                                  Theme::font(), 20);
         state->setColor(row.claimed ? Color3B(110, 106, 100) : Theme::gold());
         state->setAnchorPoint(Vec2(1.0f, 0.5f));
@@ -304,8 +306,8 @@ void RewardScene::openCardPicker()
     _cardOverlay = Node::create();
     this->addChild(_cardOverlay, 20);
 
-    auto mask = LayerColor::create(Color4B(0, 0, 0, 205), 2000, 2000);
-    mask->setPosition(-520, -680);
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 205));
+    DisplaySettings::coverScreen(mask);
     _cardOverlay->addChild(mask, 0);
 
     auto maskListener = EventListenerTouchOneByOne::create();
@@ -313,7 +315,7 @@ void RewardScene::openCardPicker()
     maskListener->onTouchBegan = [](Touch*, Event*) { return true; };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(maskListener, mask);
 
-    auto title = Label::createWithSystemFont("选择一张卡牌加入牌组", Theme::font(), 30);
+    auto title = Theme::label("选择一张卡牌加入牌组", Theme::font(), 30);
     title->setColor(Theme::gold());
     title->setPosition(origin.x + 480.0f, origin.y + 552.0f);
     _cardOverlay->addChild(title, 2);
@@ -346,9 +348,9 @@ void RewardScene::openCardPicker()
     }
 
     // 确定 / 跳过
-    _confirmLabel = Label::createWithSystemFont("确定", Theme::font(), 26);
+    _confirmLabel = Theme::label("确定", Theme::font(), 26);
     _confirmLabel->setColor(Color3B(110, 106, 100));
-    _confirmItem = MenuItemLabel::create(_confirmLabel, [this](Ref*) {
+    _confirmItem = Theme::menuItem(_confirmLabel, [this](Ref*) {
         if (_selected < 0 || _selected >= static_cast<int>(_offered.size()))
         {
             return;
@@ -384,9 +386,9 @@ void RewardScene::openCardPicker()
         rebuildList();
     });
 
-    auto skipLabel = Label::createWithSystemFont("跳过", Theme::font(), 26);
+    auto skipLabel = Theme::label("跳过", Theme::font(), 26);
     skipLabel->setColor(Theme::text());
-    auto skipItem = MenuItemLabel::create(skipLabel, [this](Ref*) { closeCardPicker(); });
+    auto skipItem = Theme::menuItem(skipLabel, [this](Ref*) { closeCardPicker(); });
 
     auto menu = Menu::create(_confirmItem, skipItem, nullptr);
     menu->setPosition(Vec2::ZERO);
@@ -483,8 +485,8 @@ void RewardScene::showUnclaimedDialog()
     _dialog = Node::create();
     this->addChild(_dialog, 30);
 
-    auto mask = LayerColor::create(Color4B(0, 0, 0, 190), 2000, 2000);
-    mask->setPosition(-520, -680);
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 190));
+    DisplaySettings::coverScreen(mask);
     _dialog->addChild(mask, 0);
 
     auto maskListener = EventListenerTouchOneByOne::create();
@@ -496,28 +498,28 @@ void RewardScene::showUnclaimedDialog()
     panel->setPosition(origin.x + 250.0f, origin.y + 190.0f);
     _dialog->addChild(panel, 1);
 
-    auto title = Label::createWithSystemFont("还有奖励未领取", Theme::font(), 24);
+    auto title = Theme::label("还有奖励未领取", Theme::font(), 24);
     title->setColor(Theme::gold());
     title->setPosition(origin.x + 480.0f, origin.y + 412.0f);
     _dialog->addChild(title, 2);
 
-    auto body = Label::createWithSystemFont(list, Theme::font(), 18);
+    auto body = Theme::label(list, Theme::font(), 18);
     body->setColor(Theme::text());
     body->setAnchorPoint(Vec2(0.0f, 1.0f));
     body->setPosition(origin.x + 280.0f, origin.y + 380.0f);
-    body->setWidth(400.0f);
+    body->setWidth(400.0f / Theme::textScale);
     _dialog->addChild(body, 2);
 
-    auto continueLabel = Label::createWithSystemFont("继续（跳过）", Theme::font(), 22);
+    auto continueLabel = Theme::label("继续（跳过）", Theme::font(), 22);
     continueLabel->setColor(Theme::text());
-    auto continueItem = MenuItemLabel::create(continueLabel, [this](Ref*) {
+    auto continueItem = Theme::menuItem(continueLabel, [this](Ref*) {
         closeUnclaimedDialog();
         goNext();
     });
 
-    auto cancelLabel = Label::createWithSystemFont("取消", Theme::font(), 22);
+    auto cancelLabel = Theme::label("取消", Theme::font(), 22);
     cancelLabel->setColor(Theme::dim());
-    auto cancelItem = MenuItemLabel::create(cancelLabel, [this](Ref*) { closeUnclaimedDialog(); });
+    auto cancelItem = Theme::menuItem(cancelLabel, [this](Ref*) { closeUnclaimedDialog(); });
 
     auto menu = Menu::create(continueItem, cancelItem, nullptr);
     menu->setPosition(Vec2::ZERO);

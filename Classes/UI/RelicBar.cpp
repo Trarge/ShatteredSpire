@@ -50,28 +50,46 @@ bool RelicBar::init()
             return;
         }
         _hoverIndex = index;
+        _tapped = -1;
 
-        if (index < 0 || index >= static_cast<int>(_relics.size()))
-        {
-            _onHover("", "", p);
-            return;
-        }
-
-        const RelicInstance& relic = _relics[static_cast<std::size_t>(index)];
-        const RelicDef* def = RelicDatabase::instance().find(relic.defId);
-        if (def != nullptr)
-        {
-            _onHover(def->name, def->description, p);
-        }
-        else
-        {
-            _onHover(relic.defId, "（没有找到遗物定义）", p);
-        }
+        showEffect(index, p);
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(mouse, this);
 
+    auto tap = EventListenerTouchOneByOne::create();
+    tap->setSwallowTouches(true);
+    tap->onTouchBegan = [this](Touch* touch, Event*) {
+        if (!isVisible() || !_onHover) return false;
+        const auto point = touch->getLocation();
+        const int index = iconIndexAt(point);
+        if (index < 0 && _tapped < 0) return false;
+        _tapped = index == _tapped ? -1 : index;
+        showEffect(_tapped, point);
+        return index >= 0;
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(tap, this);
     setVisible(false);
     return true;
+}
+
+void RelicBar::showEffect(int index, const Vec2& p)
+{
+    if (index < 0 || index >= static_cast<int>(_relics.size()))
+    {
+        _onHover("", "", p);
+        return;
+    }
+
+    const RelicInstance& relic = _relics[static_cast<std::size_t>(index)];
+    const RelicDef* def = RelicDatabase::instance().find(relic.defId);
+    if (def != nullptr)
+    {
+        _onHover(def->name, def->description, p);
+    }
+    else
+    {
+        _onHover(relic.defId, "（没有找到遗物定义）", p);
+    }
 }
 
 int RelicBar::iconIndexAt(const Vec2& worldPoint) const
@@ -118,6 +136,8 @@ void RelicBar::setRelics(const std::vector<RelicInstance>& relics)
         return;
     }
 
+    if (_onHover && (_hoverIndex >= 0 || _tapped >= 0)) showEffect(-1, Vec2::ZERO);
+    _hoverIndex = _tapped = -1;
     _relics = relics;
     rebuild();
 }
@@ -173,13 +193,13 @@ void RelicBar::rebuild()
         // 有计数（counter）的遗物在右下角标数字
         if (relic.counter > 0)
         {
-            auto num = Label::createWithSystemFont(
+            auto num = Theme::label(
                 std::to_string(relic.counter),
                 Theme::font(), 14);
             if (sprite != nullptr)
             {
                 num->setColor(Color3B(255, 245, 215));
-                num->enableOutline(Color4B(0, 0, 0, 235), 2);
+                num->enableOutline(Color4B(0, 0, 0, 235), 4);
             }
             else
             {

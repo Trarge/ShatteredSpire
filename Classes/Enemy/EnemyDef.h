@@ -5,6 +5,13 @@
 #include <vector>
 #include "Card/CardDef.h"   // StatusType
 
+// 怪物等级：决定它出现在普通/精英/首领遭遇里
+enum class EnemyRole {
+    NORMAL,   // 小怪
+    ELITE,    // 精英
+    BOSS      // 首领
+};
+
 // 敌人的一次行动
 enum class EnemyActionType {
     ATTACK,   // 对随机（以后改成按仇恨）玩家造成 value × times 伤害
@@ -35,6 +42,7 @@ struct EnemyAction {
 struct EnemyDef {
     std::string id;        // "cultist"
     std::string name;      // "邪教徒"
+    EnemyRole role = EnemyRole::NORMAL; // 小怪/精英/首领
     int maxHp = 20;
     std::vector<EnemyAction> actions;   // 循环执行
 };

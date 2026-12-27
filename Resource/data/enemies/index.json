@@ -1,5 +1,6 @@
 {
     "files": [
         "ch1_enemies.json"
-    ]
+    ],
+    "encounters": "encounters.json"
 }

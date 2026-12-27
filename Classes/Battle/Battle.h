@@ -133,6 +133,12 @@ public:
 
     // ---- 伤害预览（只读，不改变任何状态；UI 选目标时显示“实际能打多少”）----
     // 计算链与真实结算一致：基础值(+valueFrom) -> 力量/虚弱 -> 敌人易伤 -> 扣目标格挡
+    struct DamagePreview {
+        int damage = 0;
+        int blocked = 0;
+        int hpLoss = 0;
+    };
+    DamagePreview previewAttack(const CardInstance& inst, std::size_t enemyIndex) const;
     int previewDamage(const CardInstance& inst, std::size_t enemyIndex) const;
     int previewDamage(std::size_t handIndex, std::size_t enemyIndex) const;
 

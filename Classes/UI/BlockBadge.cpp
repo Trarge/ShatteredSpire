@@ -46,7 +46,7 @@ bool BlockBadge::init()
     _shape->drawSolidPoly(points, 5, Color4F(Color3B(62, 118, 196)));
     _shape->drawPoly(points, 5, true, Color4F(Color3B(150, 198, 255)));
 
-    _label = Label::createWithSystemFont("0", Theme::font(), 18);
+    _label = Theme::battleLabel("0", 18, true);
     _label->setColor(Color3B(255, 255, 255));
     _label->setPosition(Vec2(0.0f, 3.0f));
     addChild(_label, 1);
@@ -69,5 +69,5 @@ void BlockBadge::setValue(int value)
     _label->setString(std::to_string(value));
 
     // 三位数时字号小一点，保证塞得下
-    _label->setScale(value >= 100 ? 0.78f : (value >= 10 ? 0.9f : 1.0f));
+    _label->setScale(Theme::textScale * (value >= 100 ? 0.78f : (value >= 10 ? 0.9f : 1.0f)));
 }

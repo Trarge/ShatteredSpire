@@ -1,4 +1,6 @@
+#include "UI/DisplaySettings.h"
 #include "Scenes/CharacterSelectScene.h"
+#include "Audio/Sound.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +27,7 @@ Scene* CharacterSelectScene::createScene()
 {
     auto scene = Scene::create();
     auto layer = CharacterSelectScene::create();
+    DisplaySettings::centerContent(layer);
     scene->addChild(layer);
     return scene;
 }
@@ -35,6 +38,8 @@ bool CharacterSelectScene::init()
     {
         return false;
     }
+
+    Sound::playBgm("bgm_menu", 0.70f);
 
     // 进入界面：单机重置成 1 个槽位；联机保留大厅设置好的多人槽位
     auto& gm = GameManager::getInstance();
@@ -86,14 +91,13 @@ void CharacterSelectScene::update(float dt)
 void CharacterSelectScene::buildBackground()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto size   = Director::getInstance()->getVisibleSize();
 
     // 背景：先铺黑色，角色立绘由 updateBackground() 叠在上面
-    auto bg = LayerColor::create(Color4B(0, 0, 0, 255), size.width, size.height);
-    bg->setPosition(origin);
+    auto bg = LayerColor::create(Color4B(0, 0, 0, 255));
+    DisplaySettings::coverScreen(bg);
     this->addChild(bg, -3);
 
-    auto title = Label::createWithSystemFont("英雄选择", Theme::font(), 40);
+    auto title = Theme::label("英雄选择", Theme::font(), 40);
     title->setColor(Theme::gold());
     title->setPosition(origin.x + 480.0f, origin.y + 596.0f);
     this->addChild(title, 5);
@@ -109,40 +113,40 @@ void CharacterSelectScene::buildInfoPanel()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
 
-    _nameLabel = Label::createWithSystemFont("", Theme::font(), 40);
+    _nameLabel = Theme::label("", Theme::font(), 40);
     _nameLabel->setColor(Theme::gold());
     _nameLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
     _nameLabel->setPosition(origin.x + 56.0f, origin.y + 486.0f);
     this->addChild(_nameLabel, 5);
 
-    _hpLabel = Label::createWithSystemFont("", Theme::font(), 18);
+    _hpLabel = Theme::label("", Theme::font(), 18);
     _hpLabel->setColor(Theme::text());
     _hpLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
     _hpLabel->setPosition(origin.x + 56.0f, origin.y + 440.0f);
     this->addChild(_hpLabel, 5);
 
-    _descLabel = Label::createWithSystemFont("", Theme::font(), 17);
+    _descLabel = Theme::label("", Theme::font(), 17);
     _descLabel->setColor(Theme::text());
     _descLabel->setAnchorPoint(Vec2(0.0f, 1.0f));
     _descLabel->setPosition(origin.x + 56.0f, origin.y + 408.0f);
-    _descLabel->setWidth(360.0f);
+    _descLabel->setWidth(360.0f / Theme::textScale);
     _descLabel->setOverflow(Label::Overflow::RESIZE_HEIGHT);
-    _descLabel->setLineSpacing(6.0f);
+    _descLabel->setLineSpacing(6.0f / Theme::textScale);
     this->addChild(_descLabel, 5);
 
-    auto relicTitle = Label::createWithSystemFont("初始遗物", Theme::font(), 16);
+    auto relicTitle = Theme::label("初始遗物", Theme::font(), 16);
     relicTitle->setColor(Theme::dim());
     relicTitle->setAnchorPoint(Vec2(0.0f, 0.5f));
     relicTitle->setPosition(origin.x + 56.0f, origin.y + 300.0f);
     this->addChild(relicTitle, 5);
 
-    _relicLabel = Label::createWithSystemFont("", Theme::font(), 17);
+    _relicLabel = Theme::label("", Theme::font(), 17);
     _relicLabel->setColor(Theme::gold());
     _relicLabel->setAnchorPoint(Vec2(0.0f, 1.0f));
     _relicLabel->setPosition(origin.x + 56.0f, origin.y + 282.0f);
-    _relicLabel->setWidth(380.0f);
+    _relicLabel->setWidth(380.0f / Theme::textScale);
     _relicLabel->setOverflow(Label::Overflow::RESIZE_HEIGHT);
-    _relicLabel->setLineSpacing(5.0f);
+    _relicLabel->setLineSpacing(5.0f / Theme::textScale);
     this->addChild(_relicLabel, 5);
 }
 
@@ -184,7 +188,7 @@ void CharacterSelectScene::buildCharacterButtons()
         else
         {
             const CharacterDef* def = CharacterDatabase::instance().find(id);
-            auto label = Label::createWithSystemFont(def ? def->name : id, Theme::font(), 20);
+            auto label = Theme::label(def ? def->name : id, Theme::font(), 20);
             label->setColor(Theme::text());
             label->setPosition(worldX, worldY);
             _buttonLayer->addChild(label, 1);
@@ -194,7 +198,7 @@ void CharacterSelectScene::buildCharacterButtons()
         auto listener = EventListenerTouchOneByOne::create();
         listener->setSwallowTouches(true);
         listener->onTouchBegan = [this, i, worldX, worldY](Touch* touch, Event*) {
-            const Vec2 p = touch->getLocation();
+            const Vec2 p = convertToNodeSpace(touch->getLocation());
             const float h = kButtonSize * 0.5f;
             if (std::fabs(p.x - worldX) > h || std::fabs(p.y - worldY) > h)
             {
@@ -211,16 +215,16 @@ void CharacterSelectScene::buildBottomBar()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
 
-    auto backLabel = Label::createWithSystemFont("← 返回", Theme::font(), 26);
+    auto backLabel = Theme::label("← 返回", Theme::font(), 26);
     backLabel->setColor(Theme::text());
-    auto backItem = MenuItemLabel::create(backLabel, CC_CALLBACK_1(CharacterSelectScene::onBack, this));
+    auto backItem = Theme::menuItem(backLabel, CC_CALLBACK_1(CharacterSelectScene::onBack, this));
     auto backMenu = Menu::create(backItem, nullptr);
     backMenu->setPosition(origin.x + 90.0f, origin.y + 44.0f);
     this->addChild(backMenu, 7);
 
-    auto contLabel = Label::createWithSystemFont("继续 →", Theme::font(), 26);
+    auto contLabel = Theme::label("继续 →", Theme::font(), 26);
     contLabel->setColor(Theme::gold());
-    _continueItem = MenuItemLabel::create(contLabel, CC_CALLBACK_1(CharacterSelectScene::onContinue, this));
+    _continueItem = Theme::menuItem(contLabel, CC_CALLBACK_1(CharacterSelectScene::onContinue, this));
     auto contMenu = Menu::create(_continueItem, nullptr);
     contMenu->setPosition(origin.x + 870.0f, origin.y + 44.0f);
     this->addChild(contMenu, 7);
@@ -231,9 +235,9 @@ void CharacterSelectScene::buildBottomBar()
         _continueItem->setVisible(false);
         _continueItem->setEnabled(false);
 
-        _readyLabel = Label::createWithSystemFont("准备", Theme::font(), 26);
+        _readyLabel = Theme::label("准备", Theme::font(), 26);
         _readyLabel->setColor(Theme::gold());
-        _readyItem = MenuItemLabel::create(_readyLabel, CC_CALLBACK_1(CharacterSelectScene::onReady, this));
+        _readyItem = Theme::menuItem(_readyLabel, CC_CALLBACK_1(CharacterSelectScene::onReady, this));
         auto readyMenu = Menu::create(_readyItem, nullptr);
         readyMenu->setPosition(origin.x + 870.0f, origin.y + 44.0f);
         this->addChild(readyMenu, 7);
@@ -249,7 +253,7 @@ void CharacterSelectScene::buildMultiplayerPanel()
     panel->setPosition(origin.x + 690.0f, origin.y + 220.0f);
     this->addChild(panel, 8);
 
-    auto title = Label::createWithSystemFont("联机队伍", Theme::font(), 22);
+    auto title = Theme::label("联机队伍", Theme::font(), 22);
     title->setColor(Theme::gold());
     title->setPosition(origin.x + 820.0f, origin.y + 512.0f);
     this->addChild(title, 9);
@@ -258,9 +262,12 @@ void CharacterSelectScene::buildMultiplayerPanel()
     _teamLayer->setPosition(origin.x + 700.0f, origin.y + 480.0f);
     this->addChild(_teamLayer, 9);
 
-    _statusLabel = Label::createWithSystemFont("", Theme::font(), 16);
+    _statusLabel = Theme::label("", Theme::font(), 16);
     _statusLabel->setColor(Theme::dim());
-    _statusLabel->setPosition(origin.x + 820.0f, origin.y + 240.0f);
+    _statusLabel->setDimensions(236 / Theme::textScale, 44 / Theme::textScale);
+    _statusLabel->setAlignment(TextHAlignment::CENTER, TextVAlignment::CENTER);
+    _statusLabel->setOverflow(Label::Overflow::SHRINK);
+    _statusLabel->setPosition(origin.x + 820.0f, origin.y + 246.0f);
     this->addChild(_statusLabel, 9);
 
     refreshMultiplayerPanel();
@@ -291,10 +298,13 @@ void CharacterSelectScene::refreshMultiplayerPanel()
         }
         const bool isLocal = (static_cast<int>(i) == localSlot);
 
-        auto nameLabel = Label::createWithSystemFont(
+        auto nameLabel = Theme::label(
             (isLocal ? "▶ " : "  ") + player.name, Theme::font(), 17);
         nameLabel->setColor(isLocal ? Theme::gold() : Theme::text());
         nameLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
+        nameLabel->setDimensions(162 / Theme::textScale, 23 / Theme::textScale);
+        nameLabel->setAlignment(TextHAlignment::LEFT, TextVAlignment::CENTER);
+        nameLabel->setOverflow(Label::Overflow::SHRINK);
         nameLabel->setPosition(0.0f, y);
         _teamLayer->addChild(nameLabel, 1);
 
@@ -306,13 +316,13 @@ void CharacterSelectScene::refreshMultiplayerPanel()
             cname = def != nullptr ? def->name : cid;
         }
 
-        auto charLabel = Label::createWithSystemFont(cname, Theme::font(), 16);
+        auto charLabel = Theme::label(cname, Theme::font(), 16);
         charLabel->setColor(cid.empty() ? Theme::dim() : Theme::text());
         charLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
-        charLabel->setPosition(100.0f, y);
+        charLabel->setPosition(16.0f, y - 19.0f);
         _teamLayer->addChild(charLabel, 1);
 
-        auto readyLabel = Label::createWithSystemFont(
+        auto readyLabel = Theme::label(
             netSlot.ready ? "已准备" : "未准备",
             Theme::font(), 16);
         readyLabel->setColor(netSlot.ready
@@ -321,13 +331,14 @@ void CharacterSelectScene::refreshMultiplayerPanel()
         readyLabel->setPosition(240.0f, y);
         _teamLayer->addChild(readyLabel, 1);
 
-        y -= 30.0f;
+        y -= 45.0f;
     }
 
     if (_readyLabel != nullptr)
     {
         const bool ready = GameManager::getInstance().networkBattleBridge().localReady();
         _readyLabel->setString(ready ? "取消准备" : "准备");
+        _readyItem->setContentSize(Theme::displayedSize(_readyLabel));
     }
 }
 
@@ -446,8 +457,6 @@ void CharacterSelectScene::updateBackground(const std::string& characterId)
     }
     _bgId = characterId;
 
-    const auto origin = Director::getInstance()->getVisibleOrigin();
-
     // 找不到立绘就保持黑色背景
     Sprite* sprite = Sprite::create("ui/charselect/bg_" + characterId + ".jpg");
     if (sprite == nullptr)
@@ -456,10 +465,7 @@ void CharacterSelectScene::updateBackground(const std::string& characterId)
     }
 
     // 铺满屏幕（保持比例，超出部分裁掉）
-    const Size size = sprite->getContentSize();
-    const float scale = std::max(960.0f / size.width, 640.0f / size.height);
-    sprite->setScale(scale);
-    sprite->setPosition(origin.x + 480.0f, origin.y + 320.0f);
+    DisplaySettings::coverScreen(sprite);
     this->addChild(sprite, -2);
     _bgSprite = sprite;
 }

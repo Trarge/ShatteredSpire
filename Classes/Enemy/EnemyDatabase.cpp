@@ -37,6 +37,14 @@ bool toStatus(const std::string& s, StatusType& out)
     return true;
 }
 
+bool toRole(const std::string& s, EnemyRole& out)
+{
+    if (s == "normal") { out = EnemyRole::NORMAL; return true; }
+    if (s == "elite")  { out = EnemyRole::ELITE;  return true; }
+    if (s == "boss")   { out = EnemyRole::BOSS;   return true; }
+    return false;
+}
+
 std::string getStr(const rapidjson::Value& v, const char* k, const std::string& def = "")
 {
     if (!v.IsObject() || !v.HasMember(k) || !v[k].IsString()) return def;
@@ -75,6 +83,9 @@ bool parseEnemy(const rapidjson::Value& j, EnemyDef& d, std::string& err)
     if (d.id.empty()) { err = "缺少 id"; return false; }
 
     d.name   = getStr(j, "name", d.id);
+    if (j.HasMember("role")) {
+        if (!toRole(getStr(j, "role", ""), d.role)) { err = "未知 role"; return false; }
+    }
     d.maxHp  = getInt(j, "maxHp", 20);
     if (d.maxHp <= 0) { err = "maxHp 必须 > 0"; return false; }
 
@@ -102,6 +113,9 @@ bool EnemyDatabase::load(const std::string& indexPath)
 {
     _defs.clear();
     _order.clear();
+    _encountersNormal.clear();
+    _encountersElite.clear();
+    _encountersBoss.clear();
     _loaded = false;
 
     const std::string text = FileUtils::getInstance()->getStringFromFile(indexPath);
@@ -130,8 +144,15 @@ bool EnemyDatabase::load(const std::string& indexPath)
         if (!f.IsString()) { CCLOG("[EnemyDatabase] files 里有非字符串项，已跳过"); continue; }
         if (!loadFile(dir + f.GetString())) return false;
     }
-
-    _loaded = true;
+    _loaded = true;   // loadEncounterFile 里用 find() 校验 id，必须先置位
+    if (doc.HasMember("encounters")) {
+        if (!doc["encounters"].IsString()
+            || !loadEncounterFile(dir + doc["encounters"].GetString())) {
+            CCLOG("[EnemyDatabase] 遭遇组合配置无效: %s", indexPath.c_str());
+            _loaded = false;
+            return false;
+        }
+    }
     CCLOG("[EnemyDatabase] 载入 %zu 种敌人 ← %s", _defs.size(), indexPath.c_str());
     return true;
 }
@@ -169,6 +190,75 @@ bool EnemyDatabase::loadFile(const std::string& path)
         _defs.emplace(def.id, std::move(def));
     }
     return true;
+}
+
+// 读遭遇组合：{ "normal": [[...]], "elite": [[...]], "boss": [[...]] }
+bool EnemyDatabase::loadEncounterFile(const std::string& path)
+{
+    const std::string text = FileUtils::getInstance()->getStringFromFile(path);
+    if (text.empty()) { CCLOG("[EnemyDatabase] 读不到遭遇文件: %s", path.c_str()); return false; }
+    rapidjson::Document doc;
+    doc.Parse(text.c_str());
+    if (doc.HasParseError() || !doc.IsObject()) {
+        CCLOG("[EnemyDatabase] %s 遭遇文件 JSON 语法错误", path.c_str()); return false;
+    }
+
+    auto loadGroup = [&](const char* key, EnemyRole role,
+                         std::vector<std::vector<std::string>>& out) -> bool {
+        if (!doc.HasMember(key) || !doc[key].IsArray()) {
+            CCLOG("[EnemyDatabase] 遭遇文件缺少 %s 数组", key); return false;
+        }
+        for (const auto& enc : doc[key].GetArray()) {
+            if (!enc.IsArray() || enc.Empty()) {
+                CCLOG("[EnemyDatabase] %s 遭遇必须是非空 id 数组", key); return false;
+            }
+            std::vector<std::string> ids;
+            for (const auto& v : enc.GetArray()) {
+                if (!v.IsString()) { CCLOG("[EnemyDatabase] %s 遭遇里有非字符串 id", key); return false; }
+                const EnemyDef* def = find(v.GetString());
+                if (def == nullptr) { CCLOG("[EnemyDatabase] 遭遇里有未知敌人: %s", v.GetString()); return false; }
+                ids.push_back(v.GetString());
+            }
+            if (role == EnemyRole::BOSS) {
+                if (ids.size() != 1 || find(ids[0])->role != EnemyRole::BOSS) {
+                    CCLOG("[EnemyDatabase] 首领遭遇只能有一个 boss 角色"); return false;
+                }
+            } else if (role == EnemyRole::ELITE) {
+                bool hasElite = false;
+                for (const auto& id : ids) {
+                    const EnemyRole r = find(id)->role;
+                    if (r == EnemyRole::BOSS) { CCLOG("[EnemyDatabase] 精英遭遇不能带 boss"); return false; }
+                    if (r == EnemyRole::ELITE) hasElite = true;
+                }
+                if (!hasElite) { CCLOG("[EnemyDatabase] 精英遭遇至少要有一个 elite 角色"); return false; }
+            } else {
+                for (const auto& id : ids) {
+                    if (find(id)->role != EnemyRole::NORMAL) {
+                        CCLOG("[EnemyDatabase] 小怪遭遇只能带 normal 角色: %s", id.c_str()); return false;
+                    }
+                }
+            }
+            out.push_back(std::move(ids));
+        }
+        return true;
+    };
+
+    if (!loadGroup("normal", EnemyRole::NORMAL, _encountersNormal)) return false;
+    if (!loadGroup("elite", EnemyRole::ELITE, _encountersElite)) return false;
+    if (!loadGroup("boss", EnemyRole::BOSS, _encountersBoss)) return false;
+    CCLOG("[EnemyDatabase] 载入遭遇组合：小怪 %zu，精英 %zu，首领 %zu",
+          _encountersNormal.size(), _encountersElite.size(), _encountersBoss.size());
+    return true;
+}
+
+const std::vector<std::vector<std::string>>& EnemyDatabase::encounters(EnemyRole role) const
+{
+    switch (role) {
+    case EnemyRole::BOSS:  return _encountersBoss;
+    case EnemyRole::ELITE: return _encountersElite;
+    case EnemyRole::NORMAL:
+    default:               return _encountersNormal;
+    }
 }
 
 // 找敌人

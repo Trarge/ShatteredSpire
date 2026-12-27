@@ -38,17 +38,17 @@ bool Tooltip::init()
     _border = DrawNode::create();
     addChild(_border, 1);
 
-    _title = Label::createWithSystemFont("", Theme::font(), 18);
+    _title = Theme::label("", Theme::font(), 18);
     _title->setColor(Theme::gold());
     _title->setAnchorPoint(Vec2(0.0f, 1.0f));
     addChild(_title, 2);
 
-    _body = Label::createWithSystemFont("", Theme::font(), 15);
+    _body = Theme::label("", Theme::font(), 15);
     _body->setColor(Theme::text());
     _body->setAnchorPoint(Vec2(0.0f, 1.0f));
-    _body->setWidth(kMaxWidth);
+    _body->setWidth(kMaxWidth / Theme::textScale);
     _body->setOverflow(Label::Overflow::RESIZE_HEIGHT);
-    _body->setLineSpacing(4.0f);
+    _body->setLineSpacing(4.0f / Theme::textScale);
     addChild(_body, 2);
 
     setVisible(false);
@@ -62,8 +62,8 @@ void Tooltip::show(const std::string& title, const std::string& body,
     _title->setString(title);
     _body->setString(body);
 
-    const Size titleSize = _title->getContentSize();
-    const Size bodySize  = _body->getContentSize();
+    const Size titleSize = Theme::displayedSize(_title);
+    const Size bodySize  = Theme::displayedSize(_body);
 
     const float width  = std::max(titleSize.width, bodySize.width) + kPadding * 2.0f;
     const float height = titleSize.height + bodySize.height + kPadding * 2.0f + 4.0f;
@@ -94,7 +94,7 @@ void Tooltip::show(const std::string& title, const std::string& body,
     x = std::max(x, origin.x + 8.0f);
     y = std::max(y, origin.y + 8.0f);
 
-    setPosition(Vec2(x, y));
+    setPosition(getParent()->convertToNodeSpace(Vec2(x, y)));
     setVisible(true);
 }
 

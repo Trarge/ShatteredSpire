@@ -39,6 +39,13 @@ private:
     void applyMapOutcome(const MapNodeOutcome& outcome);
     void showToast(const std::string& text);
     void saveCheckpoint();
+    void syncCamp();
+    void showCamp(int page = -1, std::uint32_t preview = 0);
+    void chooseCamp(std::uint32_t cardUid);
+
+    cocos2d::Node* _camp = nullptr;
+    int _campNode = -1;
+    bool _waitingAtCamp = false;
 
     // 宝箱：弹出获得的遗物（图片 + 名称 + 效果）
     void showRelicPopup(const std::vector<std::string>& relicIds);

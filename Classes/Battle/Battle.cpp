@@ -1288,51 +1288,67 @@ void Battle::applyTransform(Character& c, const std::string& attr, int delta)
 }
 
 // ---------------- 伤害预览（只读）----------------
+Battle::DamagePreview Battle::previewAttack(const CardInstance& inst, std::size_t enemyIndex) const
+{
+    DamagePreview result;
+    const auto* def = CardDatabase::instance().find(inst.defId);
+    if (!def || enemyIndex >= enemyList.size()) return result;
+
+    // Simulate hits on a copy so block is spent only once, even across repeats.
+    Enemy target = enemyList[enemyIndex];
+    const auto& me = activeCharacter();
+    const int repeats = def->type == CardType::ATTACK && me.power("double_tap") > 0 ? 2 : 1;
+    const int x = def->hasKeyword(CardKeyword::XCOST) ? me.energy : 0;
+    for (int r = 0; r < repeats && target.alive(); ++r) {
+        for (const auto& e : def->effects) {
+            if (!target.alive()) break;
+            if (e.condition == "TARGET_VULNERABLE" && target.vulnerable <= 0) continue;
+            if (e.condition == "TARGET_KILLED") continue;
+            const int value = inst.upgraded && e.valueUpgraded != -1 ? e.valueUpgraded : e.value;
+            if (e.type == EffectType::APPLY_STATUS && e.target != TargetType::SELF &&
+                e.status == StatusType::VULNERABLE) {
+                target.addStatus(e.status, value);
+            }
+            if (e.type != EffectType::DAMAGE) continue;
+
+            int base = value;
+            int times = e.timesFromX ? x : std::max(1, e.times);
+            if (inst.upgraded && e.timesUpgraded >= 0) times = e.timesUpgraded;
+            if (e.valueFrom == "CARD_BONUS") {
+                const auto bonus = run.cardBonus.find(inst.uid);
+                if (bonus != run.cardBonus.end()) base += bonus->second;
+            } else if (e.valueFrom == "BLOCK") base += me.block + (def->type == CardType::ATTACK ? std::max(0, me.power("rage")) : 0);
+            else if (e.valueFrom == "X") base += x;
+            else if (e.valueFrom == "ENERGY") base += me.energy - x;
+            else if (e.valueFrom == "HAND_SIZE") base += std::max(0, static_cast<int>(hand().size()) - 1);
+            else if (e.valueFrom == "STRENGTH_X_TIMES") {
+                base += me.strength * std::max(0, times - 1);
+                times = 1;
+            } else if (e.valueFrom == "STRIKE_CARDS") {
+                // The selected card is still in hand during preview.
+                const auto& slot = current();
+                for (const auto* pile : {&slot.hand, &slot.draw, &slot.discard, &slot.exhaust})
+                    for (const auto& card : *pile) {
+                        const auto* cd = CardDatabase::instance().find(card.defId);
+                        if (cd && cd->name.find("打击") != std::string::npos)
+                            base += inst.upgraded ? 3 : 2;
+                    }
+            }
+            for (int hit = 0; hit < times && target.alive(); ++hit) {
+                const int block = target.block;
+                const int rawLoss = target.takeDamage(me.outgoingDamage(base));
+                result.blocked += block - target.block;
+                result.damage += rawLoss + block - target.block;
+            }
+        }
+    }
+    result.hpLoss = enemyList[enemyIndex].hp - target.hp;
+    return result;
+}
+
 int Battle::previewDamage(const CardInstance& inst, std::size_t enemyIndex) const
 {
-    if (enemyIndex >= enemyList.size()) return 0;
-
-    const CardDef* def = CardDatabase::instance().find(inst.defId);
-    if (!def) return 0;
-
-    const Enemy& enemy = enemyList[enemyIndex];
-    const Character& me = activeCharacter();
-
-    int total = 0;
-    for (const CardEffect& e : def->effects) {
-        if (e.type != EffectType::DAMAGE) continue;
-
-        int base = (inst.upgraded && e.valueUpgraded != -1) ? e.valueUpgraded : e.value;
-        int times = std::max(1, e.times);
-        if (inst.upgraded && e.timesUpgraded >= 0) times = e.timesUpgraded;
-
-        if      (e.valueFrom == "CARD_BONUS") base += run.cardBonus[inst.uid];
-        else if (e.valueFrom == "BLOCK")     base += me.block;
-        else if (e.valueFrom == "ENERGY")    base += me.energy;
-        else if (e.valueFrom == "HAND_SIZE") base += static_cast<int>(hand().size());
-        else if (e.valueFrom == "STRENGTH_X_TIMES") base += me.strength * std::max(0, times - 1);
-        else if (e.valueFrom == "STRIKE_CARDS") {
-            int count = 0;
-            const PlayerSlot& pslot = current();
-            const std::vector<CardInstance>* piles[] = { &pslot.hand, &pslot.draw, &pslot.discard, &pslot.exhaust };
-            for (const auto* pile : piles)
-                for (const auto& c : *pile) {
-                    const CardDef* cd = CardDatabase::instance().find(c.defId);
-                    if (cd && cd->name.find("打击") != std::string::npos) ++count;
-                }
-            if (def->name.find("打击") != std::string::npos) ++count;
-            base += count * (inst.upgraded ? 3 : 2);
-        }
-        if (e.valueFrom == "STRENGTH_X_TIMES") times = 1;
-
-        base = me.outgoingDamage(base);              // 力量 + 临时力量，虚弱打折
-        if (enemy.vulnerable > 0) base = base * 3 / 2;   // 敌人易伤
-        base -= enemy.block;                         // 预估“实际掉血”
-        if (base < 0) base = 0;
-
-        total += base * times;
-    }
-    return total;
+    return previewAttack(inst, enemyIndex).hpLoss;
 }
 
 int Battle::previewDamage(std::size_t handIndex, std::size_t enemyIndex) const

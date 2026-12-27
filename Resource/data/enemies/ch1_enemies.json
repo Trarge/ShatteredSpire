@@ -4,37 +4,365 @@
         "name": "邪教徒",
         "maxHp": 48,
         "actions": [
-            { "type": "ATTACK", "value": 6 },
-            { "type": "BUFF",   "status": "STRENGTH", "value": 2 },
-            { "type": "ATTACK", "value": 9 }
-        ]
+            {
+                "type": "ATTACK",
+                "value": 6
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            },
+            {
+                "type": "ATTACK",
+                "value": 9
+            }
+        ],
+        "role": "normal"
     },
     {
         "id": "jaw_worm",
         "name": "颚虫",
         "maxHp": 44,
         "actions": [
-            { "type": "ATTACK", "value": 11, "attackType": "PARTICULAR", "target": 0 },
-            { "type": "ATTACK", "value": 7 },
-            { "type": "BLOCK",  "value": 6 }
-        ]
+            {
+                "type": "ATTACK",
+                "value": 11,
+                "attackType": "PARTICULAR",
+                "target": 0
+            },
+            {
+                "type": "ATTACK",
+                "value": 7
+            },
+            {
+                "type": "BLOCK",
+                "value": 6
+            }
+        ],
+        "role": "normal"
     },
     {
         "id": "louse",
         "name": "虱虫",
         "maxHp": 15,
         "actions": [
-            { "type": "ATTACK", "value": 5, "times": 2 },
-            { "type": "BLOCK",  "value": 5 }
-        ]
+            {
+                "type": "ATTACK",
+                "value": 5,
+                "times": 2
+            },
+            {
+                "type": "BLOCK",
+                "value": 5
+            }
+        ],
+        "role": "normal"
     },
     {
         "id": "spitter",
         "name": "吐酸怪",
         "maxHp": 30,
         "actions": [
-            { "type": "ATTACK", "value": 4, "attackType": "ALL" },
-            { "type": "BUFF",   "status": "STRENGTH", "value": 1 }
+            {
+                "type": "ATTACK",
+                "value": 4,
+                "attackType": "ALL"
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 1
+            }
+        ],
+        "role": "normal"
+    },
+    {
+        "id": "bat",
+        "name": "蝙蝠",
+        "role": "normal",
+        "maxHp": 16,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 3,
+                "times": 2
+            },
+            {
+                "type": "ATTACK",
+                "value": 5
+            }
+        ]
+    },
+    {
+        "id": "spore_shroom",
+        "name": "孢子菇",
+        "role": "normal",
+        "maxHp": 22,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 4
+            },
+            {
+                "type": "BLOCK",
+                "value": 6
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            }
+        ]
+    },
+    {
+        "id": "stone_sentry",
+        "name": "石像守卫",
+        "role": "normal",
+        "maxHp": 32,
+        "actions": [
+            {
+                "type": "BLOCK",
+                "value": 8
+            },
+            {
+                "type": "ATTACK",
+                "value": 5,
+                "times": 2
+            }
+        ]
+    },
+    {
+        "id": "bandit",
+        "name": "山贼",
+        "role": "normal",
+        "maxHp": 28,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 8,
+                "attackType": "PARTICULAR",
+                "target": 0
+            },
+            {
+                "type": "BLOCK",
+                "value": 5
+            },
+            {
+                "type": "ATTACK",
+                "value": 6
+            }
+        ]
+    },
+    {
+        "id": "wisp",
+        "name": "鬼火",
+        "role": "normal",
+        "maxHp": 18,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 5
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            }
+        ]
+    },
+    {
+        "id": "venom_spider",
+        "name": "毒蛛",
+        "role": "normal",
+        "maxHp": 24,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 4,
+                "times": 2
+            },
+            {
+                "type": "BLOCK",
+                "value": 5
+            },
+            {
+                "type": "ATTACK",
+                "value": 7
+            }
+        ]
+    },
+    {
+        "id": "elite_ogre",
+        "name": "巨斧蛮兵",
+        "role": "elite",
+        "maxHp": 58,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 12
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            },
+            {
+                "type": "ATTACK",
+                "value": 7,
+                "times": 2
+            }
+        ]
+    },
+    {
+        "id": "elite_warden",
+        "name": "铁枷守卫",
+        "role": "elite",
+        "maxHp": 54,
+        "actions": [
+            {
+                "type": "BLOCK",
+                "value": 10
+            },
+            {
+                "type": "ATTACK",
+                "value": 12,
+                "attackType": "PARTICULAR",
+                "target": 0
+            },
+            {
+                "type": "ATTACK",
+                "value": 6,
+                "times": 2
+            }
+        ]
+    },
+    {
+        "id": "elite_bee_queen",
+        "name": "毒蜂女王",
+        "role": "elite",
+        "maxHp": 50,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 4,
+                "times": 3
+            },
+            {
+                "type": "BLOCK",
+                "value": 8
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            }
+        ]
+    },
+    {
+        "id": "boss_ember_colossus",
+        "name": "熔岩巨像",
+        "role": "boss",
+        "maxHp": 72,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 10
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            },
+            {
+                "type": "ATTACK",
+                "value": 5,
+                "times": 2
+            },
+            {
+                "type": "BLOCK",
+                "value": 12
+            }
+        ]
+    },
+    {
+        "id": "boss_venom_matriarch",
+        "name": "腐沼母巢",
+        "role": "boss",
+        "maxHp": 78,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 5,
+                "times": 2
+            },
+            {
+                "type": "BLOCK",
+                "value": 10
+            },
+            {
+                "type": "ATTACK",
+                "value": 9
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            }
+        ]
+    },
+    {
+        "id": "boss_iron_marshal",
+        "name": "铁血督军",
+        "role": "boss",
+        "maxHp": 68,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 14,
+                "attackType": "PARTICULAR",
+                "target": 0
+            },
+            {
+                "type": "BLOCK",
+                "value": 8
+            },
+            {
+                "type": "ATTACK",
+                "value": 6,
+                "times": 2
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 3
+            }
+        ]
+    },
+    {
+        "id": "boss_slime_king",
+        "name": "粘液之王",
+        "role": "boss",
+        "maxHp": 60,
+        "actions": [
+            {
+                "type": "ATTACK",
+                "value": 8
+            },
+            {
+                "type": "BLOCK",
+                "value": 10
+            },
+            {
+                "type": "ATTACK",
+                "value": 4,
+                "times": 2
+            },
+            {
+                "type": "BUFF",
+                "status": "STRENGTH",
+                "value": 2
+            }
         ]
     }
 ]

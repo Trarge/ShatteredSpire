@@ -33,11 +33,18 @@ public:
     const std::vector<std::string>& allIds() const { return _order; }
     size_t size() const { return _defs.size(); }
 
+    // 按等级取策划好的遭遇组合（每个组合是一组 enemy id；空表示没有配置）
+    const std::vector<std::vector<std::string>>& encounters(EnemyRole role) const;
+
 private:
     bool loadFile(const std::string& path);
+    bool loadEncounterFile(const std::string& path);
 
     std::unordered_map<std::string, EnemyDef> _defs;
     std::vector<std::string> _order;
+    std::vector<std::vector<std::string>> _encountersNormal;
+    std::vector<std::vector<std::string>> _encountersElite;
+    std::vector<std::vector<std::string>> _encountersBoss;
     bool _loaded = false;
 };
 

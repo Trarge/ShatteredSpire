@@ -37,12 +37,12 @@ bool PileView::init(const std::string& name,
     _art = DrawNode::create();
     addChild(_art, 0);
 
-    _countLabel = Label::createWithSystemFont("0", Theme::font(), 24);
+    _countLabel = Theme::battleLabel("0", 24, true);
     _countLabel->setColor(Theme::text());
     _countLabel->setPosition(Vec2(kWidth * 0.5f, 72));
     addChild(_countLabel, 2);
 
-    _nameLabel = Label::createWithSystemFont(name, Theme::font(), 14);
+    _nameLabel = Theme::battleLabel(name, 14);
     _nameLabel->setColor(Theme::dim());
     _nameLabel->setPosition(Vec2(kWidth * 0.5f, 14));
     addChild(_nameLabel, 2);

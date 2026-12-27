@@ -1,4 +1,6 @@
+#include "UI/DisplaySettings.h"
 #include "Scenes/Gameover.h"
+#include "Audio/Sound.h"
 
 #include <algorithm>
 
@@ -23,6 +25,7 @@ Scene* GameoverScene::createScene()
 {
     auto scene = Scene::create();
     auto layer = GameoverScene::create();
+    DisplaySettings::centerContent(layer);
     scene->addChild(layer);
     return scene;
 }
@@ -34,16 +37,18 @@ bool GameoverScene::init()
         return false;
     }
 
+    Sound::playBgm("bgm_menu", 0.44f);
+
     _victory = GameManager::getInstance().getRunState().isVictory();
 
     buildBackground();
     buildStats();
 
     // 继续 -> 主菜单
-    auto continueLabel = Label::createWithSystemFont("继续", Theme::font(), 28);
+    auto continueLabel = Theme::label("继续", Theme::font(), 28);
     continueLabel->setColor(Theme::gold());
-    continueLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
-    auto continueItem = MenuItemLabel::create(continueLabel, CC_CALLBACK_1(GameoverScene::onContinue, this));
+    continueLabel->enableOutline(Color4B(0, 0, 0, 200), 6);
+    auto continueItem = Theme::menuItem(continueLabel, CC_CALLBACK_1(GameoverScene::onContinue, this));
     auto menu = Menu::create(continueItem, nullptr);
     menu->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                       Director::getInstance()->getVisibleOrigin().y + 96.0f);
@@ -55,31 +60,28 @@ bool GameoverScene::init()
 void GameoverScene::buildBackground()
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto size   = Director::getInstance()->getVisibleSize();
 
-    auto black = LayerColor::create(Color4B(10, 8, 12, 255), size.width, size.height);
-    black->setPosition(origin);
+    auto black = LayerColor::create(Color4B(10, 8, 12, 255));
+    DisplaySettings::coverScreen(black);
     this->addChild(black, -3);
 
     auto bg = Sprite::create("ui/battle/bg_battle.jpg");
     if (bg != nullptr)
     {
-        const Size s = bg->getContentSize();
-        bg->setScale(std::max(size.width / s.width, size.height / s.height));
-        bg->setPosition(origin.x + size.width * 0.5f, origin.y + size.height * 0.5f);
+        DisplaySettings::coverScreen(bg);
         bg->setOpacity(70);
         this->addChild(bg, -2);
     }
 
-    auto title = Label::createWithSystemFont(_victory ? "通关！" : "游戏结束",
+    auto title = Theme::label(_victory ? "通关！" : "游戏结束",
                                              Theme::font(), 52);
     title->setColor(_victory ? Theme::gold() : Theme::hp());
-    title->enableOutline(_victory ? Color4B(40, 30, 10, 255) : Color4B(40, 10, 10, 255), 5);
-    title->enableShadow(Color4B(0, 0, 0, 200), Size(4, -4), 6);
+    title->enableOutline(_victory ? Color4B(40, 30, 10, 255) : Color4B(40, 10, 10, 255), 10);
+    title->enableShadow(Color4B(0, 0, 0, 200), Size(8, -8), 12);
     title->setPosition(origin.x + 480.0f, origin.y + 566.0f);
     this->addChild(title, 4);
 
-    auto subtitle = Label::createWithSystemFont(_victory ? "恭喜通关，本局冒险圆满结束"
+    auto subtitle = Theme::label(_victory ? "恭喜通关，本局冒险圆满结束"
                                                          : "本局冒险到此结束",
                                                 Theme::font(), 20);
     subtitle->setColor(Theme::dim());
@@ -106,7 +108,7 @@ void GameoverScene::buildStats()
 
     if (run.players.empty())
     {
-        auto empty = Label::createWithSystemFont("没有本局数据", Theme::font(), 20);
+        auto empty = Theme::label("没有本局数据", Theme::font(), 20);
         empty->setColor(Theme::dim());
         empty->setPosition(origin.x + 480.0f, origin.y + 315.0f);
         this->addChild(empty, 3);
@@ -134,13 +136,13 @@ void GameoverScene::buildStats()
     float y = origin.y + 448.0f;
     for (const auto& row : rows)
     {
-        auto label = Label::createWithSystemFont(row.label, Theme::font(), 22);
+        auto label = Theme::label(row.label, Theme::font(), 22);
         label->setColor(Theme::dim());
         label->setAnchorPoint(Vec2(0.0f, 0.5f));
         label->setPosition(origin.x + 270.0f, y);
         this->addChild(label, 3);
 
-        auto value = Label::createWithSystemFont(row.value, Theme::font(), 24);
+        auto value = Theme::label(row.value, Theme::font(), 24);
         value->setColor(Theme::text());
         value->setAnchorPoint(Vec2(1.0f, 0.5f));
         value->setPosition(origin.x + 690.0f, y);

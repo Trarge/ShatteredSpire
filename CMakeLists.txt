@@ -95,6 +95,7 @@ endif()
 
 list(APPEND GAME_HEADER
      Classes/AppDelegate.h
+     Classes/Audio/Sound.h
      Classes/Battle/Battle.h
      Classes/Card/CardDatabase.h
      Classes/Card/CardDef.h
@@ -143,6 +144,7 @@ list(APPEND GAME_HEADER
      Classes/UI/Tooltip.h
      Classes/UI/DisplaySettings.h
      Classes/UI/Theme.h
+     Classes/UI/VolumeControls.h
      )
 
 list(APPEND GAME_SOURCE

@@ -119,6 +119,8 @@ public:
     std::vector<int> availableNextNodeIds() const;
     bool canSelectNode(int nodeId) const;
     MapNodeOutcome enterNode(RunState& run, int nodeId);
+    // Zero means heal. A positive ID identifies one permanent deck card.
+    bool chooseRest(RunState& run, std::size_t slot, int nodeId, std::uint32_t cardUid);
     MapEncounterSpec buildCurrentEncounter() const;
     MapNodeOutcome completeCurrentNode(RunState& run);
 

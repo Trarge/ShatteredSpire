@@ -28,7 +28,9 @@ import android.os.Bundle;
 import org.cocos2dx.lib.Cocos2dxActivity;
 import android.os.Build;
 import android.view.WindowManager;
-import android.view.WindowManager.LayoutParams;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.DisplayCutout;
 
 public class AppActivity extends Cocos2dxActivity {
 
@@ -51,9 +53,35 @@ public class AppActivity extends Cocos2dxActivity {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
-        // DO OTHER INITIALIZATION BELOW
-        
+        if (Build.VERSION.SDK_INT >= 21) watchInsets();
     }
 
-}
+    private static native void nativeSafeInsets(int horizontal, int vertical);
 
+    @android.annotation.TargetApi(21)
+    private void watchInsets() {
+        getGLSurfaceView().setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                // Exclude the soft keyboard from the permanent navigation bar margins.
+                int left = Math.min(insets.getSystemWindowInsetLeft(), insets.getStableInsetLeft());
+                int right = Math.min(insets.getSystemWindowInsetRight(), insets.getStableInsetRight());
+                int top = Math.min(insets.getSystemWindowInsetTop(), insets.getStableInsetTop());
+                int bottom = Math.min(insets.getSystemWindowInsetBottom(), insets.getStableInsetBottom());
+                if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                    DisplayCutout cutout = insets.getDisplayCutout();
+                    left = Math.max(left, cutout.getSafeInsetLeft());
+                    right = Math.max(right, cutout.getSafeInsetRight());
+                    top = Math.max(top, cutout.getSafeInsetTop());
+                    bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                }
+                final int x = Math.max(left, right);
+                final int y = Math.max(top, bottom);
+                runOnGLThread(new Runnable() {
+                    @Override public void run() { nativeSafeInsets(x, y); }
+                });
+                return view.onApplyWindowInsets(insets);
+            }
+        });
+        getGLSurfaceView().requestApplyInsets();
+    }
+}

@@ -4,6 +4,7 @@
 #include "Enemy/EnemyDatabase.h"
 #include "Relic/RelicDatabase.h"
 #include "UI/DisplaySettings.h"
+#include "Audio/Sound.h"
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
 #include <windows.h>
@@ -40,11 +41,17 @@ bool AppDelegate::applicationDidFinishLaunching()
     auto glview = director->getOpenGLView();
     if (!glview)
     {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
+        // GLFW 3.2 only accepts this hint before window creation. Native edit
+        // controls take focus from the game window while the player types.
+        if (!glfwInit()) return false;
+        glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);
+#endif
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32) || (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) || (CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
-        glview = GLViewImpl::createWithRect("杀戮尖塔",
+        glview = GLViewImpl::createWithRect("ShatteredSpire",
                                             cocos2d::Rect(0, 0, designResolutionSize.width, designResolutionSize.height));
 #else
-        glview = GLViewImpl::create("杀戮尖塔");
+        glview = GLViewImpl::create("ShatteredSpire");
 #endif
         director->setOpenGLView(glview);
     }
@@ -79,6 +86,7 @@ bool AppDelegate::applicationDidFinishLaunching()
     DisplaySettings::applySaved();
 
     register_all_packages();
+    Sound::preload();
 
     // 卡牌表：启动时加载一次（index.json 里列出每个角色的卡池文件）
     if (!CardDatabase::instance().load("data/cards/index.json")) {
@@ -102,10 +110,19 @@ bool AppDelegate::applicationDidFinishLaunching()
 
 void AppDelegate::applicationDidEnterBackground()
 {
+    Sound::pauseMusic();
     Director::getInstance()->stopAnimation();
 }
 
 void AppDelegate::applicationWillEnterForeground()
 {
     Director::getInstance()->startAnimation();
+    Sound::resumeMusic();
 }
+
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
+void AppDelegate::applicationScreenSizeChanged(int width, int height)
+{
+    DisplaySettings::surfaceChanged(width, height);
+}
+#endif

@@ -26,6 +26,12 @@ struct PlayerRunState
     std::vector<CardInstance> deck;        // 这个玩家的牌组（每人一副）
     std::vector<RelicInstance> relics;
 
+    bool restPending = false;
+    int restHealAmount() const {
+        if (hp <= 0 || hp >= maxHp) return 0;
+        return std::min(maxHp - hp, std::max(1, static_cast<int>(std::int64_t(maxHp) * 30 / 100)));
+    }
+
     bool hasRelic(const RelicId& id) const;
 
     bool isDead() const { return maxHp > 0 && hp <= 0; }

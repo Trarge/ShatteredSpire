@@ -1,5 +1,6 @@
 ﻿#include "Battle/Battle.h"
 #include "Core/GameManager.h"
+#include "Core/RunSave.h"
 #include "Enemy/EnemyDatabase.h"
 #include "Map/MapGenerator.h"
 #include "Relic/RelicDatabase.h"
@@ -221,10 +222,15 @@ void testFullRun()
                "A selected room should update the route and run floor");
 
         if (node.type == MapNodeType::REST) {
-            expect(outcome.nextState == GameState::MAP && run.map.progress().currentNodeResolved &&
-                   outcome.healedPerPlayer == std::vector<int>{run.players[0].maxHp * 30 / 100, 2} &&
-                   run.players[0].hp == 1 + outcome.healedPerPlayer[0] &&
-                   run.players[1].hp == run.players[1].maxHp, "Rest should heal thirty percent and respect the HP cap");
+            expect(!run.map.progress().currentNodeResolved && run.map.availableNextNodeIds().empty() &&
+                   run.players[0].hp == 1, "Camp must wait for explicit choices");
+            expect(!run.map.chooseRest(run, 0, id + 1, 0) && !run.map.chooseRest(run, 0, id, 999999),
+                   "Reject unrelated nodes and cards");
+            expect(run.map.chooseRest(run, 0, id, 0) && !run.map.chooseRest(run, 0, id, 0) &&
+                   run.players[0].hp == 1 + run.players[0].maxHp * 30 / 100 &&
+                   run.map.availableNextNodeIds().empty(), "Heal once and wait for teammates");
+            expect(run.map.chooseRest(run, 1, id, 0) && run.players[1].hp == run.players[1].maxHp &&
+                   run.map.progress().currentNodeResolved, "Cap healing and unlock the route");
             sawRest = true;
             continue;
         }
@@ -409,8 +415,9 @@ void testRestoreNodeFlags()
         path.push_back(id);
         const auto type = map.graph().findNode(id)->type;
         if (type != MapNodeType::TREASURE && type != MapNodeType::REST) continue;
-        expectRejected(path, false, type == MapNodeType::TREASURE
-            ? "Treasure cannot be left unresolved" : "Rest cannot be left unresolved");
+        if (type == MapNodeType::TREASURE) expectRejected(path, false, "Treasure cannot be left unresolved");
+        else expect(map.restoreProgress(id, false, false, path) && map.availableNextNodeIds().empty(),
+                    "Unfinished camp should restore locked");
         expect(map.restoreProgress(id, true, false, path), "Settled treasure and rest rooms should restore");
     }
 }
@@ -446,8 +453,26 @@ void testTreasureFallbackAndRestMinimum()
     run.players[0].maxHp = 2;
     run.players[0].hp = 1;
     run.players[1].hp = 0;
+    auto upgradeRun = run;
+    auto& player = upgradeRun.players[0];
+    player.deck.push_back(CardDatabase::instance().makeInstance("strike", true));
+    player.deck.push_back(CardDatabase::instance().makeInstance("strike"));
+    const auto camp = upgradeRun.enterMapNode(route[route.size() - 2]);
+    RunState restoredCamp;
+    expect(RunSave::deserialize(RunSave::serialize(upgradeRun), restoredCamp) &&
+           restoredCamp.players[0].restPending && !restoredCamp.players[1].restPending &&
+           restoredCamp.map.availableNextNodeIds().empty(), "Pending choices must survive serialization");
+    expect(!upgradeRun.map.chooseRest(upgradeRun, 0, camp.nodeId, player.deck.front().uid) &&
+           upgradeRun.map.chooseRest(upgradeRun, 0, camp.nodeId, player.deck.back().uid) &&
+           player.deck.back().upgraded && player.hp == 1 &&
+           !upgradeRun.map.chooseRest(upgradeRun, 0, camp.nodeId, 0),
+           "Upgrade only the chosen copy, without healing or a second choice");
+    expect(RunSave::deserialize(RunSave::serialize(upgradeRun), restoredCamp) &&
+           restoredCamp.players[0].deck.back().upgraded && !restoredCamp.players[0].restPending,
+           "A saved upgrade must persist without a second choice");
     const auto rest = run.enterMapNode(route[route.size() - 2]);
-    expect(rest.accepted && rest.healedPerPlayer == std::vector<int>{1, 0} && run.players[1].hp == 0,
+    expect(rest.accepted && run.map.chooseRest(run, 0, rest.nodeId, 0) &&
+           run.players[0].hp == 2 && run.players[1].hp == 0 && run.map.progress().currentNodeResolved,
            "Rest should heal at least one HP and should not revive a fallen player");
 }
 

@@ -38,6 +38,8 @@ private:
     std::vector<RelicInstance> _relics;
     cocos2d::Node* _iconLayer = nullptr;
     RelicHoverHandler _onHover;
+    void showEffect(int index, const cocos2d::Vec2& point);
+    int _tapped = -1;
     int _hoverIndex = -1;
 };
 

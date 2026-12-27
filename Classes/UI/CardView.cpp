@@ -107,16 +107,15 @@ bool CardView::init(const CardInstance& inst,
     _flash->setOpacity(0);
     addChild(_flash, 10);
 
-    _cost = Label::createWithSystemFont("", Theme::font(), 20);
+    _cost = Theme::battleLabel("", 20, true);
     _cost->setColor(Theme::energy());
     _cost->setPosition(Vec2(18, kHeight - 18));
     addChild(_cost, 2);
 
-    _name = Label::createWithSystemFont("", Theme::font(), 18);
-    _name->setColor(Theme::text());
-    _name->setPosition(Vec2(kWidth * 0.5f + 8, kHeight - 26));
-    _name->setWidth(kWidth - 44);
-    _name->setOverflow(Label::Overflow::RESIZE_HEIGHT);
+    _name = Theme::battleLabel("", 18, true);
+    _name->setColor(inst.upgraded ? Color3B(174, 255, 192) : Color3B(255, 243, 208));
+    _name->setPosition(Vec2(kWidth * 0.5f + 14, kHeight - 22));
+    _name->enableShadow(Color4B(0, 0, 0, 180), Size(1, -1), 0);
     addChild(_name, 2);
 
     _descLayer = Node::create();
@@ -125,7 +124,7 @@ bool CardView::init(const CardInstance& inst,
     _descLayer->setCascadeOpacityEnabled(true);
     addChild(_descLayer, 2);
 
-    _type = Label::createWithSystemFont("", Theme::font(), 12);
+    _type = Theme::battleLabel("", 12);
     _type->setColor(Theme::dim());
     _type->setPosition(Vec2(kWidth * 0.5f, 14));
     addChild(_type, 2);
@@ -204,10 +203,10 @@ void CardView::buildKeywords()
             continue;
         }
 
-        auto label = Label::createWithSystemFont(tag.text, Theme::font(), 11);
+        auto label = Theme::battleLabel(tag.text, 11);
         label->setColor(tag.fg);
 
-        const float w = label->getContentSize().width + 8.0f;
+        const float w = label->getContentSize().width * label->getScaleX() + 8.0f;
         built.push_back({ label, w, tag.bg });
         totalWidth += w + 4.0f;
     }
@@ -254,6 +253,9 @@ void CardView::refreshText()
         _cost->setString(std::to_string(cost));
     }
     _name->setString(_def.name + (_inst.upgraded ? "+" : ""));
+    // Fit the complete title, including the upgrade mark, beside the cost.
+    const float titleWidth = _name->getContentSize().width;
+    _name->setScale(titleWidth * Theme::textScale > 78.f ? 78.f / titleWidth : Theme::textScale);
     _type->setString(labelOfType(_def.type));
     rebuildDescription();
 }
@@ -290,13 +292,13 @@ void CardView::rebuildDescription()
             {
                 return;
             }
-            auto label = Label::createWithSystemFont(buffer, Theme::font(), 13);
+            auto label = Theme::battleLabel(buffer, 13);
             label->setColor(color);
             label->setAnchorPoint(Vec2(0.0f, 1.0f));
             label->setPosition(Vec2(lineX, -line * lineHeight));
             _descLayer->addChild(label);
 
-            lineX += label->getContentSize().width;
+            lineX += label->getContentSize().width * label->getScaleX();
             buffer.clear();
             bufferWidth = 0.0f;
         };
@@ -324,7 +326,19 @@ void CardView::rebuildDescription()
         flush();
     };
 
-    const std::string& text = _def.description;
+    std::string text = _def.description;
+    const bool targeted = _def.target == TargetType::SINGLE_ENEMY;
+    if (targeted)
+    {
+        for (std::size_t i = 0; i < _def.effects.size(); ++i)
+        {
+            if (_def.effects[i].type != EffectType::DAMAGE) continue;
+            const std::string token = "{" + std::to_string(i) + "}";
+            const std::string phrase = "造成 " + token + " 点伤害";
+            const auto start = text.find(phrase);
+            if (start != std::string::npos) text.replace(start, phrase.size(), "基础伤害 " + token);
+        }
+    }
     std::size_t pos = 0;
 
     while (pos < text.size() && !truncated)
@@ -361,7 +375,7 @@ void CardView::rebuildDescription()
             }
 
             int shown = base;
-            if (e.type == EffectType::DAMAGE && _damageResolver)
+            if (!targeted && e.type == EffectType::DAMAGE && _damageResolver)
             {
                 shown = _damageResolver(base);
             }
@@ -381,7 +395,10 @@ void CardView::rebuildDescription()
         else if (!_def.effects.empty() && _def.effects.front().type == EffectType::DAMAGE)
         {
             // 有些牌用 {1} 表示"次数"（如 猛击、回旋剑），但 effects 里只有一条带 times 的伤害
-            addRun(std::to_string(std::max(1, _def.effects.front().times)), Theme::text());
+            const auto& damage = _def.effects.front();
+            const int hits = _inst.upgraded && damage.timesUpgraded >= 0
+                ? damage.timesUpgraded : std::max(1, damage.times);
+            addRun(std::to_string(hits), Theme::text());
         }
 
         pos = close + 1;
@@ -390,7 +407,7 @@ void CardView::rebuildDescription()
     // 被截断时补一个省略号
     if (truncated && line < maxLines)
     {
-        auto dots = Label::createWithSystemFont("…", Theme::font(), 13);
+        auto dots = Theme::battleLabel("…", 13);
         dots->setColor(Theme::text());
         dots->setAnchorPoint(Vec2(0.0f, 1.0f));
         if (lineX + 13.0f <= maxWidth)
@@ -417,14 +434,11 @@ void CardView::redraw()
     _bg->clear();
 
     const Color3B base = colorOfType(_def.type);
-    const Color3B border = _selected ? Theme::gold() : Color3B(110, 106, 118);
-
-    _bg->drawSolidRect(Vec2(0, 0), Vec2(kWidth, kHeight), Color4F(base));
-
-    // 选中时描一圈金色，比单纯位移更醒目
-    const float t = _selected ? 3.0f : 1.5f;
-    _bg->drawRect(Vec2(0, 0), Vec2(kWidth, kHeight), Color4F(border));
-    _bg->drawRect(Vec2(t, t), Vec2(kWidth - t, kHeight - t), Color4F(border));
+    const Color4F trim(_selected ? Color3B(255, 224, 132) :
+                       _inst.upgraded ? Color3B(148, 212, 172) : Color3B(193, 158, 102));
+    const float w = kWidth, h = kHeight;
+    Vec2 frame[] = {{0,8},{8,0},{w-8,0},{w,8},{w,h-8},{w-8,h},{8,h},{0,h-8}};
+    _bg->drawPolygon(frame, 8, Color4F(base), _selected ? 1.8f : 0.9f, trim);
 
     // 费用底圆
     _bg->drawSolidCircle(Vec2(18, kHeight - 18), 15.0f, 0.0f, 24, Color4F(Theme::panel()));

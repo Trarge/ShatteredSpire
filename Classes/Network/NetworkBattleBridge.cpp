@@ -373,6 +373,7 @@ void writeRunState(Writer& writer, const RunState& run)
         writer.String(player.characterId.c_str(), player.characterId.size());
         writer.Key("maxHp"); writer.Int(player.maxHp);
         writer.Key("hp"); writer.Int(player.hp);
+        writer.Key("restPending"); writer.Bool(player.restPending);
         writer.Key("money"); writer.Int(player.money);
         writeCards(writer, "deck", player.deck);
         writeRelics(writer, "relics", player.relics);
@@ -432,6 +433,7 @@ bool readRunState(const rapidjson::Value& value, RunState& output)
         player.characterId = stringMember(playerValue, "characterId", "ironclad");
         player.maxHp = intMember(playerValue, "maxHp", 80);
         player.hp = intMember(playerValue, "hp", player.maxHp);
+        player.restPending = boolMember(playerValue, "restPending");
         player.money = intMember(playerValue, "money");
         player.deck = readCards(playerValue, "deck");
         player.relics = readRelics(playerValue, "relics");
@@ -1193,6 +1195,28 @@ bool NetworkBattleBridge::broadcastRunState(LanSession& session,
     return sendPayload(session, std::string(buffer.GetString(), buffer.GetSize()));
 }
 
+bool NetworkBattleBridge::requestRest(LanSession& session, RunState& run,
+                                      int nodeId, std::uint32_t cardUid)
+{
+    if (_stage != Stage::MAP) return false;
+    if (isHost())
+    {
+        const int slot = slotOfPlayer(_localPlayerId);
+        if (slot < 0 || !run.map.chooseRest(run, slot, nodeId, cardUid)) return false;
+        broadcastRunState(session, run, nullptr, "REST_CHOICE");
+        return true;
+    }
+    rapidjson::StringBuffer buffer;
+    Writer writer(buffer);
+    writer.StartObject();
+    writer.Key("action"); writer.String("REST_CHOICE");
+    writer.Key("chapter"); writer.Int(run.currentChapter());
+    writer.Key("nodeId"); writer.Int(nodeId);
+    writer.Key("cardUid"); writer.Uint(cardUid);
+    writer.EndObject();
+    return sendPayload(session, std::string(buffer.GetString(), buffer.GetSize()));
+}
+
 // 处理地图节点命令。
 // 成员：发送 MAP_SELECT_NODE 并返回 false（节点还没执行）；
 // 房主：验证并调用唯一一次 run.enterMapNode()，保存 outcome，广播 RUN_STATE。
@@ -1525,6 +1549,19 @@ void NetworkBattleBridge::pollMap(LanSession& session, RunState& run)
     syncConnectionState(session, newlyConnected, newlyDisconnected);
     if (isHost())
     {
+        // An absent teammate should not block the entire party at camp.
+        bool changed = false;
+        for (std::size_t i = 0; i < run.players.size(); ++i)
+        {
+            if (run.players[i].restPending && !isSlotConnected(i) &&
+                run.map.chooseRest(run, i, run.map.progress().currentNodeId, 0))
+                changed = true;
+        }
+        if (changed)
+        {
+            _runStateDirty = true;
+            broadcastRunState(session, run, nullptr, "REST_OFFLINE");
+        }
         for (std::uint8_t playerId : newlyConnected)
         {
             sendResumeState(session, playerId, &run, nullptr);
@@ -1762,7 +1799,7 @@ void NetworkBattleBridge::handleGameMessage(LanSession& session,
         }
         return;
     }
-    if (action == "MAP_SELECT_NODE" || action == "RUN_STATE"
+    if (action == "REST_CHOICE" || action == "MAP_SELECT_NODE" || action == "RUN_STATE"
         || action == "REWARD_PICK_CARD" || action == "CHAPTER_READY")
     {
         // 成员可能比房主更早进入奖励页，等战斗场景切换后再按原顺序处理。
@@ -1928,6 +1965,20 @@ void NetworkBattleBridge::handleMapMessage(LanSession& session,
             _chapterReady[message.senderPlayerId] = true;
         return;
     }
+    if (action == "REST_CHOICE")
+    {
+        const int slot = slotOfPlayer(message.senderPlayerId);
+        const auto uid = root.FindMember("cardUid");
+        if (_stage == Stage::MAP && slot >= 0 && uid != root.MemberEnd() && uid->value.IsUint() &&
+            run.map.chooseRest(run, slot, intMember(root, "nodeId", -1), uid->value.GetUint()))
+        {
+            _runStateDirty = true;
+            broadcastRunState(session, run, nullptr, "REST_CHOICE");
+        }
+        return;
+    }
+
+
     if (action == "REWARD_PICK_CARD")
     {
         if (intMember(root, "nodeId", -1) != run.map.progress().currentNodeId) return;

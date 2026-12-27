@@ -119,6 +119,7 @@ private:
     void onCardClicked(int handIndex);
     void onMouseMove(cocos2d::EventMouse* event);
     void updateHover(int handIndex);
+    bool previewTarget(int index);
     void playSelected(int targetIndex);
     void playUnplayableFeedback();   // 无法打出的牌：泛红抖动 + 飘字
     void cancelSelection();
@@ -150,6 +151,8 @@ private:
     cocos2d::Sprite* _energyOrb  = nullptr;   // 能量球底图
     cocos2d::Label* _resultLabel = nullptr;
     cocos2d::Label* _tipLabel    = nullptr;
+    int _attackTarget = -1;
+    cocos2d::LayerColor* _damagePanel = nullptr;
     cocos2d::Label* _previewLabel = nullptr;   // 瞄准敌人时的伤害预览
     cocos2d::Label* _turnHintLabel = nullptr;  // 多人：当前轮到谁
 

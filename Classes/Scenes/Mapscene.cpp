@@ -1,4 +1,6 @@
+#include "UI/DisplaySettings.h"
 #include "Scenes/MapScene.h"
+#include "Audio/Sound.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +15,10 @@
 #include "UI/Theme.h"
 #include "UI/Tooltip.h"
 #include "UI/TopBar.h"
+#include "UI/RelicBar.h"
+#include "UI/Tooltip.h"
+#include "UI/CardView.h"
+#include "Card/CardDatabase.h"
 
 USING_NS_CC;
 
@@ -50,6 +56,7 @@ Scene* MapScene::createScene()
 {
     auto scene = Scene::create();
     auto layer = MapScene::create();
+    DisplaySettings::centerContent(layer);
     scene->addChild(layer);
     return scene;
 }
@@ -60,6 +67,8 @@ bool MapScene::init()
     {
         return false;
     }
+
+    Sound::playBgm("bgm_map", 0.68f);
 
     buildBackground();
     buildTopBar();
@@ -95,15 +104,15 @@ bool MapScene::init()
     this->addChild(_mapLayer, 5);
 
     // 提示与飘字
-    _hint = Label::createWithSystemFont(kMapHint, Theme::font(), 16);
+    _hint = Theme::label(kMapHint, Theme::font(), 16);
     _hint->setColor(Theme::dim());
     _hint->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                        Director::getInstance()->getVisibleOrigin().y + 44.0f);
     this->addChild(_hint, 6);
 
-    _toast = Label::createWithSystemFont("", Theme::font(), 22);
+    _toast = Theme::label("", Theme::font(), 22);
     _toast->setColor(Theme::gold());
-    _toast->enableOutline(Color4B(0, 0, 0, 200), 3);
+    _toast->enableOutline(Color4B(0, 0, 0, 200), 6);
     _toast->setOpacity(0);
     _toast->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                         Director::getInstance()->getVisibleOrigin().y + 96.0f);
@@ -123,7 +132,7 @@ bool MapScene::init()
             {
                 continue;
             }
-            if (nodePosition(node->row, node->col).distance(touch->getLocation()) <= kNodeRadius + 10.0f)
+            if (nodePosition(node->row, node->col).distance(convertToNodeSpace(touch->getLocation())) <= kNodeRadius + 10.0f)
             {
                 enterNode(id);
                 return true;
@@ -145,6 +154,7 @@ bool MapScene::init()
     }
 
     refreshMap();
+    syncCamp();
     scheduleUpdate();
     return true;
 }
@@ -172,6 +182,7 @@ void MapScene::update(float dt)
     {
         refreshTopBarValues();
         refreshMap();
+        syncCamp();
     }
 
     MapNodeOutcome outcome;
@@ -190,20 +201,16 @@ void MapScene::update(float dt)
 
 void MapScene::buildBackground()
 {
-    const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto size   = Director::getInstance()->getVisibleSize();
 
     // 背景：先黑，再叠战斗背景图（压暗，突出节点）
-    auto black = LayerColor::create(Color4B(14, 12, 18, 255), size.width, size.height);
-    black->setPosition(origin);
+    auto black = LayerColor::create(Color4B(14, 12, 18, 255));
+    DisplaySettings::coverScreen(black);
     this->addChild(black, -3);
 
     auto bg = Sprite::create("ui/battle/bg_battle.jpg");
     if (bg != nullptr)
     {
-        const Size s = bg->getContentSize();
-        bg->setScale(std::max(size.width / s.width, size.height / s.height));
-        bg->setPosition(origin.x + size.width * 0.5f, origin.y + size.height * 0.5f);
+        DisplaySettings::coverScreen(bg);
         bg->setOpacity(120);
         this->addChild(bg, -2);
     }
@@ -298,7 +305,7 @@ void MapScene::refreshMap()
 
     if (graph.nodes.empty())
     {
-        auto empty = Label::createWithSystemFont("本局没有地图数据", Theme::font(), 20);
+        auto empty = Theme::label("本局没有地图数据", Theme::font(), 20);
         empty->setColor(Theme::text());
         empty->setPosition(Director::getInstance()->getVisibleOrigin().x + 480.0f,
                            Director::getInstance()->getVisibleOrigin().y + 320.0f);
@@ -374,7 +381,7 @@ void MapScene::refreshMap()
 
         _mapLayer->addChild(dot, 1);
 
-        auto text = Label::createWithSystemFont(style.text, Theme::font(), 18);
+        auto text = Theme::label(style.text, Theme::font(), 18);
         text->setColor(visited && !isCurrent ? Color3B(160, 156, 150) : Color3B(255, 252, 244));
         text->setPosition(pos);
         _mapLayer->addChild(text, 2);
@@ -405,6 +412,7 @@ void MapScene::refreshMap()
 
 void MapScene::enterNode(int nodeId)
 {
+    Sound::sfx("click");
     auto& gm = GameManager::getInstance();
     auto& bridge = gm.networkBattleBridge();
     if (bridge.active())
@@ -445,17 +453,16 @@ void MapScene::applyMapOutcome(const MapNodeOutcome& outcome)
         return;
     }
 
-    // 休息 / 宝箱：即时结算，留在原地
-    std::string message;
     if (outcome.nodeType == MapNodeType::REST)
     {
-        int healed = 0;
-        for (int value : outcome.healedPerPlayer) healed += value;
-        message = healed > 0
-            ? StringUtils::format("休息：回复 %d 点生命", healed)
-            : "休息：生命已满";
+        refreshTopBarValues();
+        refreshMap();
+        syncCamp();
+        return;
     }
-    else if (outcome.nodeType == MapNodeType::TREASURE)
+
+    std::string message;
+    if (outcome.nodeType == MapNodeType::TREASURE)
     {
         // 只展示本地玩家拿到的遗物；逐个弹出（图片 + 名称 + 效果）
         std::vector<std::string> localRelics;
@@ -491,7 +498,7 @@ void MapScene::applyMapOutcome(const MapNodeOutcome& outcome)
         showToast(message);
     }
 
-    // 营火/宝箱即时结算后落盘（联机时 saveCheckpoint 会自行跳过），
+    // 宝箱即时结算后落盘（联机时 saveCheckpoint 会自行跳过），
     // 再刷新顶部生命/金币/牌组。refreshTopBarValues 按本地角色槽位取值。
     saveCheckpoint();
     refreshTopBarValues();
@@ -625,4 +632,170 @@ void MapScene::closeRelicPopup()
     {
         openNextRelicPopup();
     }
+}
+
+void MapScene::syncCamp()
+{
+    auto& gm = GameManager::getInstance();
+    const auto& run = gm.getRunState();
+    const auto* node = run.map.currentNode();
+    if (!node || node->type != MapNodeType::REST || run.map.progress().currentNodeResolved || run.players.empty())
+    {
+        if (_camp) _camp->removeFromParent();
+        _camp = nullptr;
+        _campNode = -1;
+        _waitingAtCamp = false;
+        return;
+    }
+    const bool waiting = !gm.localRunPlayer().restPending;
+    if (_camp && _campNode == node->id && _waitingAtCamp == waiting) return;
+    _campNode = node->id;
+    _waitingAtCamp = waiting;
+    showCamp();
+}
+
+void MapScene::chooseCamp(std::uint32_t cardUid)
+{
+    auto& gm = GameManager::getInstance();
+    auto& run = gm.getRunState();
+    auto& bridge = gm.networkBattleBridge();
+    if (_campNode < 0 || _waitingAtCamp) return;
+    const bool ok = bridge.active()
+        ? bridge.requestRest(gm.lanSession(), run, _campNode, cardUid)
+        : run.map.chooseRest(run, gm.localPlayerIndex(), _campNode, cardUid);
+    if (!ok)
+    {
+        showCamp();
+        showToast("选择未生效，请重试");
+        return;
+    }
+    if (bridge.active() && !bridge.isHost())
+    {
+        showToast("已提交，等待房主确认");
+        return;
+    }
+    refreshTopBarValues();
+    refreshMap();
+    syncCamp();
+    if (run.map.progress().currentNodeResolved)
+    {
+        saveCheckpoint();
+        showToast(cardUid ? "卡牌已加强" : "休息完毕");
+    }
+}
+
+void MapScene::showCamp(int page, std::uint32_t preview)
+{
+    if (_camp) _camp->removeFromParent();
+    _camp = Node::create();
+    addChild(_camp, 20);
+    _toast->setLocalZOrder(25);
+    auto mask = LayerColor::create(Color4B(7, 6, 14, 222));
+    DisplaySettings::coverScreen(mask);
+    _camp->addChild(mask);
+    auto block = EventListenerTouchOneByOne::create();
+    block->setSwallowTouches(true);
+    block->onTouchBegan = [](Touch*, Event*) { return true; };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(block, mask);
+
+    auto panel = LayerColor::create(Color4B(33, 29, 41, 250), 840, 436);
+    panel->setPosition(60, 110);
+    _camp->addChild(panel, 1);
+    auto frame = DrawNode::create();
+    frame->drawRect(Vec2(60,110), Vec2(900,546), Color4F(Theme::gold()));
+    _camp->addChild(frame, 2);
+    auto label = [this](const std::string& text, float x, float y, int size, Color3B color) {
+        auto l = Theme::label(text, Theme::font(), static_cast<float>(size));
+        l->setPosition(x,y);
+        l->setColor(color);
+        _camp->addChild(l, 3);
+    };
+    auto button = [this](const std::string& text, float x, float y, float width,
+                         const ccMenuCallback& callback, bool enabled = true) {
+        auto l = Theme::label(text, Theme::font(), 21);
+        l->setColor(Theme::gold());
+        auto item = Theme::menuItem(l, callback);
+        item->setContentSize(Size(width, 52));
+        l->setAnchorPoint(Vec2::ANCHOR_MIDDLE);
+        l->setPosition(width/2, 26);
+        auto plate = DrawNode::create();
+        plate->drawSolidRect(Vec2::ZERO, Vec2(width,52), Color4F(Color3B(63,48,36)));
+        plate->drawRect(Vec2::ZERO, Vec2(width,52), Color4F(enabled ? Theme::gold() : Theme::dim()));
+        item->addChild(plate,-1);
+        item->setEnabled(enabled);
+        auto menu = Menu::create(item,nullptr);
+        menu->setPosition(x,y);
+        _camp->addChild(menu,4);
+    };
+    const auto& player = GameManager::getInstance().localRunPlayer();
+    label(page < 0 ? "营火休息处" : preview ? "确认加强" : "选择要加强的卡牌",480,499,30,Theme::gold());
+    if (_waitingAtCamp)
+    {
+        label("等待其他队员完成选择",480,340,23,Theme::text());
+        button("返回主菜单",480,198,200,[](Ref*) {
+            GameManager::getInstance().leaveGameToMenu();
+            SceneRouter::goTo(GameState::MENU);
+        });
+        return;
+    }
+
+    std::vector<CardInstance> cards;
+    for (const auto& card : player.deck)
+    {
+        const auto* def = CardDatabase::instance().find(card.defId);
+        if (card.uid && !card.upgraded && def && def->canUpgrade) cards.push_back(card);
+    }
+    if (page < 0)
+    {
+        const int heal = player.restHealAmount();
+        label(StringUtils::format("当前生命  %d / %d     本次只能选择一项",player.hp,player.maxHp),
+              480,417,20,Theme::text());
+        button("加强卡牌",290,314,290,[this](Ref*) { showCamp(0); },!cards.empty());
+        button(heal ? "回血" : cards.empty() ? "休息并继续" : "生命已满",670,314,290,
+               [this](Ref*) { chooseCamp(0); },heal > 0 || cards.empty());
+        label(cards.empty() ? "暂无可加强的牌" : "永久升级牌组中的一张牌",290,249,18,Theme::dim());
+        label(heal ? StringUtils::format("回复 %d 点生命（最大生命的 30%%）",heal) : "无需回复生命",
+              670,249,18,heal ? Theme::good() : Theme::dim());
+        label("选择加强后可先预览，再确认或返回",480,165,16,Theme::dim());
+        return;
+    }
+    if (preview)
+    {
+        for (auto card : cards)
+        {
+            if (card.uid != preview) continue;
+            const auto* def = CardDatabase::instance().find(card.defId);
+            for (int side = 0; side < 2; ++side)
+            {
+                card.upgraded = side == 1;
+                auto view = CardView::create(card,*def,nullptr);
+                view->setTouchEnabled(false);
+                view->setScale(1.36f);
+                view->setPosition(side ? 620.0f : 340.0f, 215.0f);
+                _camp->addChild(view,3);
+            }
+            label("升级为",480,330,18,Theme::good());
+            button("确认加强",620,160,190,[this,preview](Ref*) { chooseCamp(preview); });
+            break;
+        }
+        button("重新选牌",340,160,190,[this,page](Ref*) { showCamp(page); });
+        return;
+    }
+    const int count = static_cast<int>(cards.size());
+    const int start = page * 5;
+    const int shown = std::min(5, count - start);
+    for (int i = 0; i < shown; ++i)
+    {
+        const auto& card = cards[start+i];
+        const auto uid = card.uid;
+        auto view = CardView::create(card,*CardDatabase::instance().find(card.defId),
+            [this,page,uid]() { showCamp(page,uid); });
+        view->setScale(1.18f);
+        view->setPosition(480.0f + (i - (shown - 1)*0.5f) * 156.0f,235);
+        _camp->addChild(view,3);
+    }
+    label(StringUtils::format("%d / %d",page+1,(count+4)/5),480,210,16,Theme::dim());
+    button("上一页",240,158,150,[this,page](Ref*) { showCamp(page-1); },page>0);
+    button("返回",480,158,150,[this](Ref*) { showCamp(); });
+    button("下一页",720,158,150,[this,page](Ref*) { showCamp(page+1); },start+shown<count);
 }

@@ -17,6 +17,52 @@ namespace Theme
 {
     inline const char* font() { return "Microsoft YaHei"; }
 
+    // 项目自带字体（Noto Sans SC，SIL OFL 许可）：Win32 / Android 用同一套字形，避免 Android 上落回默认字体。
+    inline const char* fontFile() { return "fonts/NotoSansSC-Regular.otf"; }
+
+    // 统一的 Label 创建入口：优先 TTF（自带 Noto Sans SC），失败时退回系统字体。
+    constexpr float textScale = 0.5f;
+
+    inline cocos2d::Label* makeLabel(const std::string& text, const char* path,
+                                    const char* fallback, float size)
+    {
+        const float pixels = size / textScale;
+        auto* files = cocos2d::FileUtils::getInstance();
+        auto* result = files->isFileExist(path)
+            ? cocos2d::Label::createWithTTF(text, path, pixels) : nullptr;
+        if (!result && std::string(path) != fontFile() && files->isFileExist(fontFile()))
+            result = cocos2d::Label::createWithTTF(text, fontFile(), pixels);
+        if (!result)
+            result = cocos2d::Label::createWithSystemFont(text, fallback, pixels);
+        result->setScale(textScale);
+        return result;
+    }
+
+    inline cocos2d::Label* label(const std::string& text, const char* fallback, float size)
+    {
+        return makeLabel(text, fontFile(), fallback, size);
+    }
+
+    inline cocos2d::Label* battleLabel(const std::string& text, float size, bool bold = false)
+    {
+        return makeLabel(text, bold ? "fonts/NotoSansSC-Bold.otf" : "fonts/NotoSansSC-Medium.otf",
+                         font(), size);
+    }
+
+    inline cocos2d::Size displayedSize(cocos2d::Node* label)
+    {
+        const auto& size = label->getContentSize();
+        return cocos2d::Size(size.width * label->getScaleX(), size.height * label->getScaleY());
+    }
+
+    // Cocos measures the unscaled label when creating a menu item.
+    inline cocos2d::MenuItemLabel* menuItem(cocos2d::Label* label, const cocos2d::ccMenuCallback& callback)
+    {
+        auto* item = cocos2d::MenuItemLabel::create(label, callback);
+        item->setContentSize(displayedSize(label));
+        return item;
+    }
+
     // ---- 颜色 ----
     inline cocos2d::Color3B bg()      { return cocos2d::Color3B(20, 18, 28); }
     inline cocos2d::Color3B panel()   { return cocos2d::Color3B(34, 31, 45); }

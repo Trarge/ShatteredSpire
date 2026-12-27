@@ -44,20 +44,20 @@ bool TopBar::init(const std::function<void()>& onDeck,
     addChild(border, 1);
 
     // 角色名
-    _nameLabel = Label::createWithSystemFont("", Theme::font(), 18);
+    _nameLabel = Theme::label("", Theme::font(), 18);
     _nameLabel->setColor(Theme::text());
     _nameLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
     _nameLabel->setPosition(Vec2(16.0f, kMidY));
     addChild(_nameLabel, 2);
 
     // 生命：红心 + 数值
-    auto heart = Label::createWithSystemFont("♥", Theme::font(), 16);
+    auto heart = Theme::label("♥", Theme::font(), 16);
     heart->setColor(Color3B(214, 70, 70));
     heart->setAnchorPoint(Vec2(0.0f, 0.5f));
     heart->setPosition(Vec2(148.0f, kMidY));
     addChild(heart, 2);
 
-    _hpLabel = Label::createWithSystemFont("", Theme::font(), 17);
+    _hpLabel = Theme::label("", Theme::font(), 17);
     _hpLabel->setColor(Theme::text());
     _hpLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
     _hpLabel->setPosition(Vec2(168.0f, kMidY));
@@ -71,7 +71,7 @@ bool TopBar::init(const std::function<void()>& onDeck,
                      Color4F(Color3B(150, 118, 40)));
     addChild(coin, 2);
 
-    _goldLabel = Label::createWithSystemFont("0", Theme::font(), 17);
+    _goldLabel = Theme::label("0", Theme::font(), 17);
     _goldLabel->setColor(Theme::text());
     _goldLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
     _goldLabel->setPosition(Vec2(268.0f, kMidY));
@@ -84,9 +84,9 @@ bool TopBar::init(const std::function<void()>& onDeck,
     rebuildPotions();
 
     // 牌组按钮
-    _deckLabel = Label::createWithSystemFont("牌组 (0)", Theme::font(), 17);
+    _deckLabel = Theme::label("牌组 (0)", Theme::font(), 17);
     _deckLabel->setColor(Theme::text());
-    auto deckItem = MenuItemLabel::create(_deckLabel, [onDeck](Ref*) {
+    auto deckItem = Theme::menuItem(_deckLabel, [onDeck](Ref*) {
         if (onDeck) onDeck();
     });
     auto deckMenu = Menu::create(deckItem, nullptr);
@@ -94,15 +94,15 @@ bool TopBar::init(const std::function<void()>& onDeck,
     addChild(deckMenu, 3);
 
     // 回合数
-    _turnLabel = Label::createWithSystemFont("", Theme::font(), 17);
+    _turnLabel = Theme::label("", Theme::font(), 17);
     _turnLabel->setColor(Theme::dim());
     _turnLabel->setPosition(Vec2(650.0f, kMidY));
     addChild(_turnLabel, 2);
 
     // 菜单按钮
-    auto menuLabel = Label::createWithSystemFont("菜单", Theme::font(), 17);
+    auto menuLabel = Theme::label("菜单", Theme::font(), 17);
     menuLabel->setColor(Theme::text());
-    auto menuItem = MenuItemLabel::create(menuLabel, [onMenu](Ref*) {
+    auto menuItem = Theme::menuItem(menuLabel, [onMenu](Ref*) {
         if (onMenu) onMenu();
     });
     auto menu = Menu::create(menuItem, nullptr);

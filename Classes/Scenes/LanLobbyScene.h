@@ -14,7 +14,7 @@
 //   5. 最多5个玩家槽位和准备状态。
 //   6. 准备/取消准备按钮。
 //   7. 房主开始游戏按钮。
-//   8. CPU只有1个，显示cpuStatMultiplier。
+//   8. 遭遇组合与单机一致，cpuStatMultiplier 按玩家人数强化每只敌人。
 //   9. 连接中、等待、错误和断开提示。
 //
 // 当前模式：
@@ -66,6 +66,10 @@ private:
                      const cocos2d::Vec2& position, int maxLength,
                      cocos2d::ui::TextField** out);
 
+    enum class Pending { None, Connect, Enter, Ready, Unready, Start, Resume };
+    void waitFor(Pending request, const std::string& message);
+    Pending _pending = Pending::None;
+    float _elapsed = 0.0f;
     void processNetworkEvents();
     bool handleResumeMessage(const std::string& payloadJson);
     void refreshUi();
@@ -85,6 +89,10 @@ private:
     cocos2d::ui::TextField* _roomCodeInput = nullptr;
 
     cocos2d::Label* _statusLabel = nullptr;
+    static constexpr int kSeats = 5;
+    cocos2d::Label* _names[kSeats] = {};
+    cocos2d::Label* _states[kSeats] = {};
+    cocos2d::Label* _hint = nullptr;
     cocos2d::Label* _roomInfoLabel = nullptr;
 
     network::SessionState _lastSessionState =

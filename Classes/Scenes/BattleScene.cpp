@@ -1,4 +1,5 @@
 #include "Scenes/BattleScene.h"
+#include "Audio/Sound.h"
 
 #include <algorithm>
 #include <map>
@@ -21,6 +22,7 @@
 #include "UI/RunStats.h"
 #include "UI/Tooltip.h"
 #include "UI/Theme.h"
+#include "UI/VolumeControls.h"
 
 USING_NS_CC;
 
@@ -29,6 +31,14 @@ namespace
     // 战斗区域：屏幕中上部、包含双方角色的那块地方。
     // 选中的牌移进这个区域后进入「预览」状态，点一下才真正使用。
     // 下边界放在屏幕中线附近，避免鼠标稍微一抬就误入。
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID) || (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
+    constexpr bool kTapToPreview = true;
+#else
+    constexpr bool kTapToPreview = false;
+#endif
+    const char* const kAttackHint = kTapToPreview
+        ? "点选敌人查看伤害，再点同一目标出牌" : "悬停查看伤害，单击敌人出牌";
+
     const Rect kBattleArea(40.0f, 300.0f, 880.0f, 290.0f);
 }
 
@@ -39,6 +49,7 @@ Scene* BattleScene::createScene()
 {
     auto scene = Scene::create();
     auto layer = BattleScene::create();
+    DisplaySettings::centerContent(layer);
     scene->addChild(layer);
     return scene;
 }
@@ -63,11 +74,8 @@ bool BattleScene::init()
         return false;
     }
 
-    const auto origin = Director::getInstance()->getVisibleOrigin();
-    const auto size   = Director::getInstance()->getVisibleSize();
-
-    auto bg = LayerColor::create(Color4B(Theme::bg()), size.width, size.height);
-    bg->setPosition(origin);
+    auto bg = LayerColor::create(Color4B(Theme::bg()));
+    DisplaySettings::coverScreen(bg);
     this->addChild(bg, -1);
 
     auto& gm = GameManager::getInstance();
@@ -124,29 +132,37 @@ void BattleScene::setupBattle()
 
     // 按当前地图节点生成敌人（精英/Boss 有血量倍率）
     const MapEncounterSpec spec = run.map.buildCurrentEncounter();
+    Sound::playBgm(spec.type == MapNodeType::BOSS ? "bgm_boss" : "bgm_battle", spec.type == MapNodeType::BOSS ? 0.95f : 0.82f);
     if (_networkBattle)
     {
-        // 联机模式固定只有 1 个 CPU；人数倍率同时作用于生命和输出。
+        // 联机与单机使用同样的遭遇组合（小怪/精英/Boss 的全部敌人）；
+        // 人数倍率对组合里的每只敌人同时作用于生命和输出，保持多人难度。
         const std::uint16_t multiplier = std::max<std::uint16_t>(
             1, gm.lanSession().hasStartConfig()
                 ? gm.lanSession().startConfig().cpuStatMultiplier
                 : gm.lanSession().room().cpuStatMultiplier);
-        const std::string enemyId = spec.enemyIds.empty()
-            ? std::string("cultist") : spec.enemyIds.front();
-        Enemy enemy = EnemyDatabase::instance().spawn(enemyId);
-        if (!enemy.alive())
+        std::vector<std::string> enemyIds = spec.enemyIds;
+        if (enemyIds.empty())
         {
-            enemy.defId.clear();
-            enemy.name = "联机测试敌人";
-            enemy.maxHp = 20;
-            enemy.hp = 20;
+            enemyIds.push_back("cultist");
         }
-        const float combinedMultiplier =
-            std::max(0.01f, spec.hpMultiplier) * static_cast<float>(multiplier);
-        enemy.maxHp = std::max(1, static_cast<int>(enemy.maxHp * combinedMultiplier));
-        enemy.hp = enemy.maxHp;
-        enemy.damageMultiplier = multiplier;
-        _battle->addEnemy(enemy);
+        for (const auto& enemyId : enemyIds)
+        {
+            Enemy enemy = EnemyDatabase::instance().spawn(enemyId);
+            if (!enemy.alive())
+            {
+                enemy.defId.clear();
+                enemy.name = "联机测试敌人";
+                enemy.maxHp = 20;
+                enemy.hp = 20;
+            }
+            const float combinedMultiplier =
+                std::max(0.01f, spec.hpMultiplier) * static_cast<float>(multiplier);
+            enemy.maxHp = std::max(1, static_cast<int>(enemy.maxHp * combinedMultiplier));
+            enemy.hp = enemy.maxHp;
+            enemy.damageMultiplier = multiplier;
+            _battle->addEnemy(enemy);
+        }
     }
     else if (!spec.enemyIds.empty())
     {
@@ -203,16 +219,13 @@ void BattleScene::buildHud()
 
         if (bg != nullptr)
         {
-            const Size size = bg->getContentSize();
-            const float scale = std::max(960.0f / size.width, 640.0f / size.height);
-            bg->setScale(scale);
-            bg->setPosition(origin.x + 480.0f, origin.y + 320.0f);
+            DisplaySettings::coverScreen(bg);
             this->addChild(bg, -1);   // init() 里已经有一层底色(-1)，这里后加会盖在它上面
         }
         else
         {
-            auto black = LayerColor::create(Color4B(18, 16, 22, 255), 960, 640);
-            black->setPosition(origin);
+            auto black = LayerColor::create(Color4B(18, 16, 22, 255));
+            DisplaySettings::coverScreen(black);
             this->addChild(black, -1);
         }
     }
@@ -248,12 +261,17 @@ void BattleScene::buildHud()
     // ---- 敌人界面：按实际数量创建（1 个或多个都走同一套）----
     buildEnemyUi();
 
-    // 伤害预览：瞄准敌人时显示实际会打掉多少血
-    _previewLabel = Label::createWithSystemFont("", Theme::font(), 26);
-    _previewLabel->setColor(Color3B(255, 150, 110));
-    _previewLabel->setPosition(origin.x + 700, origin.y + 548);
-    _previewLabel->setVisible(false);
-    this->addChild(_previewLabel, 16);
+    _damagePanel = LayerColor::create(Color4B(22, 17, 27, 244), 564, 42);
+    _damagePanel->setPosition(388, 546);
+    _damagePanel->setVisible(false);
+    addChild(_damagePanel, 21);
+    _previewLabel = Theme::battleLabel("", 18);
+    _previewLabel->setColor(Theme::gold());
+    _previewLabel->setDimensions(544 / Theme::textScale, 40 / Theme::textScale);
+    _previewLabel->setAlignment(TextHAlignment::CENTER, TextVAlignment::CENTER);
+    _previewLabel->setOverflow(Label::Overflow::SHRINK);
+    _previewLabel->setPosition(282, 21);
+    _damagePanel->addChild(_previewLabel);
 
     // ---- 左下角：抽牌堆 ----
     _drawPile = PileView::create("抽牌堆", Color3B(46, 66, 100), [this]() {
@@ -280,7 +298,7 @@ void BattleScene::buildHud()
     this->addChild(_handLayer, 6);
 
     // ---- 提示条 ----
-    _tipLabel = Label::createWithSystemFont("", Theme::font(), 20);
+    _tipLabel = Theme::battleLabel("", 20);
     _tipLabel->setColor(Theme::gold());
     _tipLabel->setPosition(origin.x + 480, origin.y + 330);   // 放在预览牌上方，避免文字压在牌上
     _tipLabel->setVisible(false);
@@ -299,8 +317,8 @@ void BattleScene::buildHud()
 
     auto areaListener = EventListenerTouchOneByOne::create();
     areaListener->setSwallowTouches(true);
-    areaListener->onTouchBegan = [this](Touch*, Event*) {
-        if (_selected < 0)
+    areaListener->onTouchBegan = [this](Touch* touch, Event*) {
+        if (_selected < 0 || !kBattleArea.containsPoint(convertToNodeSpace(touch->getLocation())))
         {
             return false;   // 没选牌，不拦点击
         }
@@ -312,16 +330,16 @@ void BattleScene::buildHud()
     // 敌人的点击监听在 buildEnemyUi() 里按每个敌人单独注册
 
     // ---- 结束回合（放在右侧中间，避开右下角的弃牌堆）----
-    auto endLabel = Label::createWithSystemFont("结束回合", Theme::font(), 26);
+    auto endLabel = Theme::battleLabel("结束回合", 26, true);
     endLabel->setColor(Theme::gold());
-    auto endItem = MenuItemLabel::create(endLabel, CC_CALLBACK_1(BattleScene::onEndTurn, this));
+    auto endItem = Theme::menuItem(endLabel, CC_CALLBACK_1(BattleScene::onEndTurn, this));
     auto endMenu = Menu::create(endItem, nullptr);
     endMenu->setPosition(origin.x + 862, origin.y + 200);
     endMenu->setTag(100);   // 结算后用来禁用
     this->addChild(endMenu, 10);
 
     // ---- 结算提示（默认隐藏）----
-    _resultLabel = Label::createWithSystemFont("", Theme::font(), 48);
+    _resultLabel = Theme::battleLabel("", 48, true);
     _resultLabel->setColor(Theme::gold());
     _resultLabel->setPosition(origin.x + 480, origin.y + 320);
     _resultLabel->setVisible(false);
@@ -337,8 +355,8 @@ void BattleScene::buildPauseMenu()
     this->addChild(_pausePanel, 40);
 
     // 遮罩：吞掉战斗界面的点击
-    auto mask = LayerColor::create(Color4B(0, 0, 0, 180), 2400, 2400);
-    mask->setPosition(-720, -880);
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 180));
+    DisplaySettings::coverScreen(mask);
     _pausePanel->addChild(mask, 0);
 
     auto maskListener = EventListenerTouchOneByOne::create();
@@ -349,37 +367,37 @@ void BattleScene::buildPauseMenu()
     _pauseMask->setEnabled(false);
 
     // 面板
-    auto panel = LayerColor::create(Color4B(Theme::panel()), 400, 300);
-    panel->setPosition(origin.x + 280, origin.y + 170);
+    auto panel = LayerColor::create(Color4B(Theme::panel()), 512, 400);
+    panel->setPosition(origin.x + 224, origin.y + 120);
     _pausePanel->addChild(panel, 1);
 
     auto border = DrawNode::create();
-    border->drawRect(Vec2(origin.x + 280, origin.y + 170),
-                     Vec2(origin.x + 680, origin.y + 470),
+    border->drawRect(Vec2(origin.x + 224, origin.y + 120),
+                     Vec2(origin.x + 736, origin.y + 520),
                      Color4F(Color3B(96, 90, 78)));
     _pausePanel->addChild(border, 2);
 
-    auto title = Label::createWithSystemFont("菜单", Theme::font(), 30);
+    auto title = Theme::battleLabel("菜单", 30, true);
     title->setColor(Theme::gold());
-    title->setPosition(origin.x + 480, origin.y + 430);
+    title->setPosition(origin.x + 480, origin.y + 478);
     _pausePanel->addChild(title, 3);
 
     // ---- 第一页：继续 / 设置 / 返回主菜单 ----
     _pauseMain = Node::create();
     _pausePanel->addChild(_pauseMain, 3);
 
-    auto continueLabel = Label::createWithSystemFont("继续游戏", Theme::font(), 24);
+    auto continueLabel = Theme::battleLabel("继续游戏", 24);
     continueLabel->setColor(Theme::text());
-    auto continueItem = MenuItemLabel::create(continueLabel, [this](Ref*) { hidePauseMenu(); });
+    auto continueItem = Theme::menuItem(continueLabel, [this](Ref*) { hidePauseMenu(); });
 
-    auto settingsLabel = Label::createWithSystemFont("设置", Theme::font(), 24);
+    auto settingsLabel = Theme::battleLabel("设置", 24);
     settingsLabel->setColor(Theme::text());
-    auto settingsItem = MenuItemLabel::create(settingsLabel, [this](Ref*) { showPauseSettings(true); });
+    auto settingsItem = Theme::menuItem(settingsLabel, [this](Ref*) { showPauseSettings(true); });
 
-    auto backLabel = Label::createWithSystemFont("返回主菜单", Theme::font(), 24);
+    auto backLabel = Theme::battleLabel("返回主菜单", 24);
     backLabel->setColor(Theme::text());
     // 战斗暂停菜单也走统一退出：先 LEAVE 房间并断开，再切回主菜单。
-    auto backItem = MenuItemLabel::create(backLabel, [this](Ref*) {
+    auto backItem = Theme::menuItem(backLabel, [this](Ref*) {
         GameManager::getInstance().leaveGameToMenu();
         SceneRouter::goTo(GameState::MENU);
     });
@@ -396,32 +414,38 @@ void BattleScene::buildPauseMenu()
     _pauseSettings->setVisible(false);
     _pausePanel->addChild(_pauseSettings, 3);
 
-    auto modeTitle = Label::createWithSystemFont("显示模式", Theme::font(), 20);
+    auto modeTitle = Theme::battleLabel("显示模式", 20);
     modeTitle->setColor(Theme::dim());
     modeTitle->setAnchorPoint(Vec2(0.0f, 0.5f));
-    modeTitle->setPosition(origin.x + 320, origin.y + 372);
+    modeTitle->setPosition(origin.x + 261, origin.y + 408);
     _pauseSettings->addChild(modeTitle);
 
-    _pauseWindowLabel = Label::createWithSystemFont("窗口", Theme::font(), 22);
-    _pauseFullLabel   = Label::createWithSystemFont("全屏", Theme::font(), 22);
+    _pauseWindowLabel = Theme::battleLabel("窗口", 22);
+    _pauseFullLabel   = Theme::battleLabel("全屏", 22);
 
-    auto windowItem = MenuItemLabel::create(_pauseWindowLabel, [this](Ref*) {
+#if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
+    modeTitle->setString("界面缩放");
+    _pauseWindowLabel->setString("自动");
+    _pauseFullLabel->setString("留边");
+#endif
+    auto windowItem = Theme::menuItem(_pauseWindowLabel, [this](Ref*) {
         DisplaySettings::apply(false);
         refreshPauseSettingsButtons();
     });
-    auto fullItem = MenuItemLabel::create(_pauseFullLabel, [this](Ref*) {
+    auto fullItem = Theme::menuItem(_pauseFullLabel, [this](Ref*) {
         DisplaySettings::apply(true);
         refreshPauseSettingsButtons();
     });
-    auto settingsBackLabel = Label::createWithSystemFont("返回", Theme::font(), 22);
+    auto settingsBackLabel = Theme::battleLabel("返回", 22);
     settingsBackLabel->setColor(Theme::text());
-    auto settingsBackItem = MenuItemLabel::create(settingsBackLabel, [this](Ref*) { showPauseSettings(false); });
+    auto settingsBackItem = Theme::menuItem(settingsBackLabel, [this](Ref*) { showPauseSettings(false); });
 
     _pauseSettingsMenu = Menu::create(windowItem, fullItem, settingsBackItem, nullptr);
     _pauseSettingsMenu->setPosition(Vec2::ZERO);
-    windowItem->setPosition(origin.x + 445, origin.y + 372);
-    fullItem->setPosition(origin.x + 565, origin.y + 372);
-    settingsBackItem->setPosition(origin.x + 480, origin.y + 252);
+    windowItem->setPosition(origin.x + 454, origin.y + 408);
+    fullItem->setPosition(origin.x + 574, origin.y + 408);
+    settingsBackItem->setPosition(origin.x + 480, origin.y + 165);
+    VolumeControls::addTo(_pauseSettings);
     _pauseSettings->addChild(_pauseSettingsMenu);
     _pauseSettingsMenu->setEnabled(false);
 }
@@ -476,7 +500,7 @@ void BattleScene::refreshPauseSettingsButtons()
         return;
     }
 
-    const bool full = DisplaySettings::isFullscreen();
+    const bool full = DisplaySettings::alternateMode();
     _pauseWindowLabel->setColor(full ? Theme::dim() : Theme::gold());
     _pauseFullLabel->setColor(full ? Theme::gold() : Theme::dim());
 }
@@ -527,8 +551,7 @@ void BattleScene::buildPlayerUi()
         this->addChild(ui.view, 3);
 
         // 名字
-        ui.name = Label::createWithSystemFont("", Theme::font(),
-                                              (multi && !isLocal) ? 15 : 24);
+        ui.name = Theme::battleLabel("", (multi && !isLocal) ? 15 : 24, true);
         ui.name->setColor(Theme::text());
         ui.name->setPosition(origin.x + x,
                              origin.y + ((multi && !isLocal) ? (y + 60.0f) : 500.0f));
@@ -575,18 +598,18 @@ void BattleScene::buildPlayerUi()
         this->addChild(_energyOrb, 5);
     }
 
-    _energyLabel = Label::createWithSystemFont("", Theme::font(), 28);
+    _energyLabel = Theme::battleLabel("", 28, true);
     _energyLabel->setColor(Color3B(255, 255, 255));
-    _energyLabel->enableOutline(Color4B(0, 10, 26, 255), 4);
+    _energyLabel->enableOutline(Color4B(0, 10, 26, 255), 8);
     _energyLabel->setPosition(origin.x + localX, origin.y + 210);
     this->addChild(_energyLabel, 6);
 
     // 多人：显示现在轮到谁
     if (multi)
     {
-        _turnHintLabel = Label::createWithSystemFont("", Theme::font(), 20);
+        _turnHintLabel = Theme::battleLabel("", 20);
         _turnHintLabel->setColor(Theme::gold());
-        _turnHintLabel->enableOutline(Color4B(0, 0, 0, 200), 3);
+        _turnHintLabel->enableOutline(Color4B(0, 0, 0, 200), 6);
         _turnHintLabel->setPosition(origin.x + 480.0f, origin.y + 560.0f);
         this->addChild(_turnHintLabel, 16);
     }
@@ -619,11 +642,11 @@ void BattleScene::buildEnemyUi()
                               _battle->enemies()[static_cast<std::size_t>(i)].defId + ".png");
         this->addChild(ui.view, 3);
 
-        ui.name = Label::createWithSystemFont("", Theme::font(), 22);
+        ui.name = Theme::battleLabel("", 22, true);
         ui.name->setColor(Theme::text());
         this->addChild(ui.name, 5);
 
-        ui.intent = Label::createWithSystemFont("", Theme::font(), 20);
+        ui.intent = Theme::battleLabel("", 20);
         ui.intent->setColor(Theme::gold());
         this->addChild(ui.intent, 5);
 
@@ -664,6 +687,14 @@ void BattleScene::buildEnemyUi()
             {
                 return false;
             }
+            const auto& hand = _battle->localHand();
+            if (_selected >= static_cast<int>(hand.size()) || _inputLock > 0 || _pauseOpen || _panelOpen)
+                return false;
+            const auto& card = hand[_selected];
+            const auto* def = CardDatabase::instance().find(card.defId);
+            if (!def || def->target != TargetType::SINGLE_ENEMY) return false;
+            if (kTapToPreview && _attackTarget != i && previewTarget(i))
+                return true;
             playSelected(i);
             return true;
         };
@@ -715,6 +746,30 @@ void BattleScene::layoutEnemyUi()
         ui.shield->setPosition(origin.x + x - 72.0f, origin.y + 473.0f);
         ui.status->setPosition(origin.x + x, origin.y + 448.0f);
     }
+}
+
+bool BattleScene::previewTarget(int index)
+{
+    if (index < 0 || !_battle || index >= static_cast<int>(_battle->enemies().size()))
+        return false;
+    const auto& hand = _battle->localHand();
+    if (_selected < 0 || _selected >= static_cast<int>(hand.size())) return false;
+    const auto& card = hand[_selected];
+    const auto* def = CardDatabase::instance().find(card.defId);
+    if (!def || def->target != TargetType::SINGLE_ENEMY || def->hasKeyword(CardKeyword::UNPLAYABLE) ||
+        std::none_of(def->effects.begin(), def->effects.end(),
+            [](const CardEffect& e) { return e.type == EffectType::DAMAGE; })) return false;
+
+    _attackTarget = index;
+    _tipLabel->setVisible(false);
+    const auto result = _battle->previewAttack(card, index);
+    const auto& target = _battle->enemies()[index];
+    _previewLabel->setString(StringUtils::format(
+        "%s   伤害 %d  ·  格挡抵消 %d  ·  预计扣血 %d   |   %s",
+        target.name.c_str(), result.damage, result.blocked, result.hpLoss,
+        kTapToPreview ? "再点目标出牌" : "单击出牌"));
+    _damagePanel->setVisible(true);
+    return true;
 }
 
 int BattleScene::enemyIndexAt(const Vec2& worldPoint) const
@@ -938,6 +993,7 @@ void BattleScene::refreshStats()
         if (win && !_rewardScheduled)
         {
             _rewardScheduled = true;
+            Sound::sfx("victory");
             this->runAction(Sequence::create(
                 DelayTime::create(1.2f),
                 CallFunc::create([]() { SceneRouter::goTo(GameState::REWARD); }),
@@ -948,6 +1004,7 @@ void BattleScene::refreshStats()
         if (!win && !_rewardScheduled)
         {
             _rewardScheduled = true;
+            Sound::sfx("defeat");
             GameManager::getInstance().clearSavedRunOnRunEnd();   // 仅清理单机战败存档
             this->runAction(Sequence::create(
                 DelayTime::create(2.0f),
@@ -991,6 +1048,8 @@ void BattleScene::update(float dt)
 
         if (bridge.takeBattleRefresh())
         {
+            _attackTarget = -1;
+            if (_damagePanel) _damagePanel->setVisible(false);
             _selected = -1;
             _previewing = false;
             _inputLock = 0.12f;
@@ -1003,6 +1062,7 @@ void BattleScene::update(float dt)
                     && event.enemyIndex < static_cast<int>(_enemiesUi.size())
                     && _enemiesUi[static_cast<std::size_t>(event.enemyIndex)].view != nullptr)
                 {
+                    Sound::sfx("hit");
                     showFloatingText(
                         StringUtils::format("-%d", std::max(0, event.amount)),
                         _enemiesUi[static_cast<std::size_t>(event.enemyIndex)].view->getPosition()
@@ -1016,6 +1076,7 @@ void BattleScene::update(float dt)
                          && _playersUi[static_cast<std::size_t>(event.playerIndex)].view != nullptr)
                 {
                     _playersUi[static_cast<std::size_t>(event.playerIndex)].view->playHit();
+                    Sound::sfx("hurt");
                     showFloatingText(
                         StringUtils::format("-%d", std::max(0, event.amount)),
                         _playersUi[static_cast<std::size_t>(event.playerIndex)].view->getPosition()
@@ -1104,7 +1165,7 @@ void BattleScene::update(float dt)
     bool selectedUnplayable = false;
     Vec2 from(0.0f, 0.0f);
 
-    if (_selected >= 0 && !_panelOpen && _battle != nullptr && !_battle->finished() &&
+    if (_selected >= 0 && !_panelOpen && !_pauseOpen && _battle != nullptr && !_battle->finished() &&
         _selected < static_cast<int>(_cards.size()) && _cards[_selected] != nullptr &&
         kBattleArea.containsPoint(_cursor))
     {
@@ -1122,37 +1183,22 @@ void BattleScene::update(float dt)
         }
     }
 
-    // 伤害预览：选中单体攻击牌、鼠标指到敌人时，显示实际会打掉多少血
-    if (_previewLabel != nullptr)
+    if (!kTapToPreview)
     {
-        bool showPreview = false;
-        int previewDmg = 0;
-        int hoveredEnemy = enemyIndexAt(_cursor);
+        const int hovered = showArrow && !selectedUnplayable && !_pauseOpen
+            ? enemyIndexAt(convertToWorldSpace(_cursor)) : -1;
+        if (hovered != _attackTarget && !previewTarget(hovered)) _attackTarget = -1;
+    }
 
-        if (_selected >= 0 && !_panelOpen && _battle != nullptr && !_battle->finished() &&
-            hoveredEnemy >= 0 &&
-            _selected < static_cast<int>(_cards.size()) && _cards[_selected] != nullptr)
-        {
-            const auto& hand = _battle->localHand();
-            if (_selected < static_cast<int>(hand.size()))
-            {
-                const CardDef* def = CardDatabase::instance().find(hand[static_cast<std::size_t>(_selected)].defId);
-                if (def != nullptr && def->target == TargetType::SINGLE_ENEMY && !def->hasKeyword(CardKeyword::UNPLAYABLE))
-                {
-                    previewDmg = _battle->previewDamage(static_cast<std::size_t>(_selected),
-                                                        static_cast<std::size_t>(hoveredEnemy));
-                    showPreview = true;
-                }
-            }
-        }
-
-        _previewLabel->setVisible(showPreview);
-        if (showPreview && hoveredEnemy < static_cast<int>(_enemiesUi.size()))
-        {
-            _previewLabel->setString(StringUtils::format("-%d", previewDmg));
-            _previewLabel->setPosition(
-                _enemiesUi[static_cast<std::size_t>(hoveredEnemy)].view->getPosition() + Vec2(0.0f, 105.0f));
-        }
+    const bool locked = _attackTarget >= 0 && _attackTarget < static_cast<int>(_enemiesUi.size()) &&
+        !_enemiesUi[_attackTarget].dead && _enemiesUi[_attackTarget].view && _selected >= 0 &&
+        _selected < static_cast<int>(_cards.size()) && _cards[_selected] && _battle && !_battle->finished();
+    _damagePanel->setVisible(locked && !_panelOpen && !_pauseOpen);
+    if (locked && !_panelOpen && !_pauseOpen)
+    {
+        const Rect box = _cards[_selected]->getBoundingBox();
+        from = Vec2(box.getMidX(), box.getMaxY() - 12.0f);
+        showArrow = true;
     }
 
     _aimArrow->setVisible(showArrow);
@@ -1163,8 +1209,8 @@ void BattleScene::update(float dt)
 
     _aimArrow->clear();
 
-    // 无法打出的牌：箭头恒为灰色；否则指到敌人变红，其他情况白色
-    const bool onEnemy = (enemyIndexAt(_cursor) >= 0);
+    // 无法打出的牌：箭头恒为灰色；锁定目标变红，其他情况白色
+    const bool onEnemy = locked;
     const Color3B color = selectedUnplayable
         ? Color3B(140, 140, 150)
         : (onEnemy ? Color3B(224, 58, 58) : Color3B(240, 240, 240));
@@ -1172,7 +1218,7 @@ void BattleScene::update(float dt)
     // 三次贝塞尔：起点在卡牌上沿，控制点都抬到上方，
     // 保证箭头"先向上、再向左右弯"，指右边时向左上凸。
     const Vec2 p0 = from;
-    const Vec2 p3 = _cursor;
+    const Vec2 p3 = kTapToPreview && locked ? _enemiesUi[_attackTarget].view->getPosition() : _cursor;
     const Vec2 p1 = p0 + Vec2(0.0f, 165.0f);
     const Vec2 p2 = Vec2(p0.x + (p3.x - p0.x) * 0.55f, p3.y + 150.0f);
 
@@ -1283,6 +1329,8 @@ void BattleScene::rebuildHand()
 
     _handLayer->removeAllChildren();
     _cards.clear();
+    _attackTarget = -1;
+    if (_damagePanel) _damagePanel->setVisible(false);
     _selected = -1;
     _hovered  = -1;
     _previewing = false;
@@ -1562,6 +1610,8 @@ void BattleScene::syncHandAnimated(const HandSnapshot& before, bool handWiped, f
     // 2) 重建手牌节点：留下的牌放回原位，新抽到的牌从抽牌堆飞入
     _handLayer->removeAllChildren();
     _cards.clear();
+    _attackTarget = -1;
+    if (_damagePanel) _damagePanel->setVisible(false);
     _selected = -1;
     _hovered = -1;
     _previewing = false;
@@ -1703,12 +1753,12 @@ void BattleScene::onMouseMove(EventMouse* event)
 
     // cocos 已经把鼠标坐标换算成设计分辨率坐标（左下角为原点）
     const Vec2 cursor(event->getCursorX(), event->getCursorY());
-    _cursor = cursor;
+    _cursor = convertToNodeSpace(cursor);
 
     // 选中了牌：鼠标进/出战斗区域时，切换「预览」状态
     if (_selected >= 0)
     {
-        const bool inBattle = kBattleArea.containsPoint(cursor);
+        const bool inBattle = kBattleArea.containsPoint(_cursor);
         if (inBattle != _previewing)
         {
             _previewing = inBattle;
@@ -1836,7 +1886,8 @@ void BattleScene::openCardPanel(const std::string& title,
     this->addChild(_cardPanel, 30);
 
     // 半透明遮罩：点空白处关闭
-    auto mask = LayerColor::create(Color4B(0, 0, 0, 180), 960, 640);
+    auto mask = LayerColor::create(Color4B(0, 0, 0, 180));
+    DisplaySettings::coverScreen(mask);
     _cardPanel->addChild(mask, 0);
 
     auto maskListener = EventListenerTouchOneByOne::create();
@@ -1864,18 +1915,17 @@ void BattleScene::openCardPanel(const std::string& title,
     _panelBodyListener = panelListener;
 
     // 标题
-    auto titleLabel = Label::createWithSystemFont(
-        StringUtils::format("%s  %d 张", title.c_str(), static_cast<int>(cards.size())),
-        Theme::font(), 24);
+    auto titleLabel = Theme::battleLabel(
+        StringUtils::format("%s  %d 张", title.c_str(), static_cast<int>(cards.size())), 24, true);
     titleLabel->setColor(Theme::gold());
     titleLabel->setAnchorPoint(Vec2(0.0f, 0.5f));
     titleLabel->setPosition(100, 552);
     _cardPanel->addChild(titleLabel, 2);
 
     // 关闭按钮
-    auto closeLabel = Label::createWithSystemFont("关闭 ✕", Theme::font(), 20);
+    auto closeLabel = Theme::battleLabel("关闭 ×", 20);
     closeLabel->setColor(Theme::dim());
-    auto closeItem = MenuItemLabel::create(closeLabel, [this](Ref*) { closeCardPanel(); });
+    auto closeItem = Theme::menuItem(closeLabel, [this](Ref*) { closeCardPanel(); });
     auto closeMenu = Menu::create(closeItem, nullptr);
     closeMenu->setPosition(830, 552);
     _cardPanel->addChild(closeMenu, 2);
@@ -1886,21 +1936,21 @@ void BattleScene::openCardPanel(const std::string& title,
     _cardPanel->addChild(_panelCardLayer, 3);
 
     // 翻页控件
-    auto prevLabel = Label::createWithSystemFont("← 上一页", Theme::font(), 18);
+    auto prevLabel = Theme::battleLabel("← 上一页", 18);
     prevLabel->setColor(Theme::text());
-    auto prevItem = MenuItemLabel::create(prevLabel, [this](Ref*) { showPanelPage(_panelPage - 1); });
+    auto prevItem = Theme::menuItem(prevLabel, [this](Ref*) { showPanelPage(_panelPage - 1); });
     _panelPrevMenu = Menu::create(prevItem, nullptr);
     _panelPrevMenu->setPosition(300.0f, 74.0f);
     _cardPanel->addChild(_panelPrevMenu, 4);
 
-    _panelPageLabel = Label::createWithSystemFont("", Theme::font(), 18);
+    _panelPageLabel = Theme::battleLabel("", 18);
     _panelPageLabel->setColor(Theme::dim());
     _panelPageLabel->setPosition(480.0f, 74.0f);
     _cardPanel->addChild(_panelPageLabel, 4);
 
-    auto nextLabel = Label::createWithSystemFont("下一页 →", Theme::font(), 18);
+    auto nextLabel = Theme::battleLabel("下一页 →", 18);
     nextLabel->setColor(Theme::text());
-    auto nextItem = MenuItemLabel::create(nextLabel, [this](Ref*) { showPanelPage(_panelPage + 1); });
+    auto nextItem = Theme::menuItem(nextLabel, [this](Ref*) { showPanelPage(_panelPage + 1); });
     _panelNextMenu = Menu::create(nextItem, nullptr);
     _panelNextMenu->setPosition(660.0f, 74.0f);
     _cardPanel->addChild(_panelNextMenu, 4);
@@ -2057,6 +2107,8 @@ void BattleScene::onCardClicked(int handIndex)
         return;
     }
 
+    _attackTarget = -1;
+    _damagePanel->setVisible(false);
     _selected = handIndex;
     if (_selected < static_cast<int>(_cards.size()) && _cards[_selected])
     {
@@ -2065,7 +2117,9 @@ void BattleScene::onCardClicked(int handIndex)
 
     if (def->target == TargetType::SINGLE_ENEMY)
     {
-        showTip("点击敌人以打出「" + def->name + "」");
+        const bool attack = std::any_of(def->effects.begin(), def->effects.end(),
+            [](const CardEffect& e) { return e.type == EffectType::DAMAGE; });
+        showTip(attack ? kAttackHint : "点击敌人以打出「" + def->name + "」");
     }
     else if (def->hasKeyword(CardKeyword::UNPLAYABLE))
     {
@@ -2106,6 +2160,8 @@ void BattleScene::onBattleAreaClicked()
     // 单体牌必须有目标：战斗区域里只有敌人身上才算数
     if (def->target == TargetType::SINGLE_ENEMY)
     {
+        _attackTarget = -1;
+        _damagePanel->setVisible(false);
         showTip("请点击敌人");
         return;
     }
@@ -2150,6 +2206,8 @@ void BattleScene::playSelected(int targetIndex)
     }
 
     const int handIndex = _selected;
+    _attackTarget = -1;
+    if (_damagePanel) _damagePanel->setVisible(false);
     _selected = -1;
     _previewing = false;
 
@@ -2217,6 +2275,7 @@ void BattleScene::playSelected(int targetIndex)
         return;
     }
 
+    Sound::sfx("card");
     // 统计：出牌打死的敌人
     {
         const auto& enemiesNow = _battle->enemies();
@@ -2280,6 +2339,7 @@ void BattleScene::playSelected(int targetIndex)
                     }
                     CharacterView* view = _enemiesUi[static_cast<std::size_t>(idx)].view;
                     view->playHit();
+                    Sound::sfx("hit");
                     showFloatingText(StringUtils::format("-%d", dmg),
                                      view->getPosition() + Vec2(0.0f, 105.0f),
                                      Color3B(255, 130, 100));
@@ -2325,6 +2385,8 @@ void BattleScene::cancelSelection()
     {
         _cards[_selected]->setSelected(false);
     }
+    _attackTarget = -1;
+    if (_damagePanel) _damagePanel->setVisible(false);
     _selected = -1;
 
     if (_previewing)
@@ -2370,7 +2432,7 @@ void BattleScene::showTooltip(const std::string& title, const std::string& body,
 
 void BattleScene::showFloatingText(const std::string& text, const Vec2& pos, const Color3B& color)
 {
-    auto label = Label::createWithSystemFont(text, Theme::font(), 28);
+    auto label = Theme::battleLabel(text, 28, true);
     label->setColor(color);
     label->setPosition(pos);
     this->addChild(label, 25);
@@ -2439,6 +2501,8 @@ void BattleScene::onEndTurn(Ref* sender)
                 *_lanSession, gm.getRunState(), *_battle);
             if (result == network::NetworkBattleBridge::CommandResult::SUBMITTED)
             {
+                _attackTarget = -1;
+                if (_damagePanel) _damagePanel->setVisible(false);
                 _selected = -1;
                 _previewing = false;
                 rebuildHand();
@@ -2456,6 +2520,7 @@ void BattleScene::onEndTurn(Ref* sender)
 
     // 逻辑是同步跑完的，但画面上要按顺序播：
     //   我弃牌 -> 敌人回合提示 -> 每个敌人依次出手 -> 我的回合提示 -> 我抽牌
+    Sound::sfx("turn");
     _battle->clearEvents();
 
     const HandSnapshot before = captureHand();
@@ -2586,6 +2651,7 @@ void BattleScene::onEndTurn(Ref* sender)
                     if (ui.view != nullptr)
                     {
                         ui.view->playHit();
+                        Sound::sfx("hurt");
                     }
                     // 护甲实时扣减：盾牌数字跟着每次受击往下掉，归零自动隐藏
                     if (ui.shield != nullptr)
@@ -2627,16 +2693,16 @@ void BattleScene::showTurnBanner(const std::string& text, float delay, float hol
 {
     const auto origin = Director::getInstance()->getVisibleOrigin();
 
-    auto label = Label::createWithSystemFont(text, Theme::font(), 54);
+    auto label = Theme::battleLabel(text, 54, true);
     label->setColor(Theme::gold());
     label->setPosition(origin.x + 480.0f, origin.y + 320.0f);
     label->setOpacity(0);
-    label->setScale(0.85f);
+    label->setScale(0.85f * Theme::textScale);
     this->addChild(label, 30);
 
     label->runAction(Sequence::create(
         DelayTime::create(std::max(0.0f, delay)),
-        Spawn::create(FadeIn::create(0.15f), ScaleTo::create(0.15f, 1.0f), nullptr),
+        Spawn::create(FadeIn::create(0.15f), ScaleTo::create(0.15f, Theme::textScale), nullptr),
         DelayTime::create(std::max(0.0f, hold)),
         FadeOut::create(0.15f),
         RemoveSelf::create(),

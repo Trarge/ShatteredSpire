@@ -40,6 +40,7 @@ void writePlayer(Writer& writer, const PlayerRunState& player)
     writer.Key("characterId"); writeId(writer, player.characterId);
     writer.Key("maxHp");       writer.Int(player.maxHp);
     writer.Key("hp");          writer.Int(player.hp);
+    if (player.restPending) { writer.Key("restPending"); writer.Bool(true); }
     writer.Key("money");       writer.Int(player.money);
 
     writer.Key("deck");
@@ -200,6 +201,8 @@ bool readPlayers(const Value& players, RunState& parsed, std::string* error)
         if (!readInt(field(item, "maxHp"), player.maxHp) || player.maxHp < 1 ||
             !readInt(field(item, "hp"), player.hp) || player.hp < 0 || player.hp > player.maxHp)
             return fail(error, path + " 的 hp 或 maxHp 无效");
+        if (item.HasMember("restPending") && !readBool(item["restPending"], player.restPending))
+            return fail(error, path + " 的休息状态无效");
         if (!readInt(field(item, "money"), player.money) || player.money < 0)
             return fail(error, path + ".money 必须是非负整数");
 
@@ -326,6 +329,11 @@ static bool deserializeChecked(const std::string& jsonText, RunState& outRun,
         !readBool(field(doc, "legacyLayout"), legacyLayout) || !legacyLayout || chapter != 1))
         return fail(outError, "旧版地图标记无效");
     if (!readMap(field(doc, "map"), chapter, legacyLayout, parsed, outError)) return false;
+    const auto* current = parsed.map.currentNode();
+    const bool atCamp = current && current->type == MapNodeType::REST && !parsed.map.progress().currentNodeResolved;
+    const bool pending = std::any_of(parsed.players.begin(), parsed.players.end(),
+        [](const PlayerRunState& player) { return player.restPending; });
+    if (atCamp != pending) return fail(outError, "休息处选择状态与地图不符");
     if (validate && !validate(parsed, outError)) return false;
 
     // 检查全部通过后，才更新全局发牌编号和调用方的整局数据。
